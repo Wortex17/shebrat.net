@@ -1,0 +1,11 @@
+﻿using Shebrat.ClientSample.ASP;
+using Shebrat.Core.Hosting;
+using Shebrat.Core.Logging;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.AddShebratLogging(args)
+    .AddShebratHostModule<HelloWorldModule>();
+
+var app = builder.Build();
+app.MapGet("/", () => "Hello World!");
+app.Run();

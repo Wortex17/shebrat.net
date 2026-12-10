@@ -1,4 +1,6 @@
-﻿namespace Shebrat.Core.Hosting;
+﻿using System.Diagnostics.CodeAnalysis;
+
+namespace Shebrat.Core.Hosting;
 
 public interface IShebratHostModuleSet
 {
@@ -6,6 +8,8 @@ public interface IShebratHostModuleSet
     public bool IsLocked { get; }
     public void Lock(string lockReason);
 
-    public void AddModule<TModule>() where TModule : IShebratHostModule, new();
-    public void AddModuleInstance(IShebratHostModule moduleInstance);
+    /// <returns>Whether the module was added, ie. there was none of this type yet</returns>
+    public bool AddModule<TModule>([NotNullWhen(true)] out IShebratHostModule? addedModule) where TModule : IShebratHostModule, new();
+    /// <returns>Whether the module was added, ie. the set did not contain it yet</returns>
+    public bool AddModuleInstance(IShebratHostModule moduleInstance);
 }
