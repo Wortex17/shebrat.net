@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Shebrat.Client.CLI/Shebrat.Client.CLI.csproj" />
+  <Project Path="Shebrat.Core/Shebrat.Core.csproj" />
+  <Project Path="Shebrat.LP/Shebrat.LP.csproj" />
+</Solution>
