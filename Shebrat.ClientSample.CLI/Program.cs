@@ -2,10 +2,10 @@
 using Shebrat.Core.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Shebrat.Client.CLI;
+using Shebrat.ClientSample.CLI;
 using Shebrat.LP;
 
-const string hostName = "Shebrat.Client.CLI";
+const string hostName = "Shebrat.ClientSample.CLI";
 const string hostProgramName = $"{hostName}.Program";
 
 var settings = new ShebratHostSettings(
