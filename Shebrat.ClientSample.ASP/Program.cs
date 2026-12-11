@@ -4,6 +4,7 @@ using Shebrat.Core.Logging;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddShebratLogging(args)
+    .AddShebratHostModuleSetup(out _)
     .AddShebratHostModule<HelloWorldModule>();
 
 var app = builder.Build();

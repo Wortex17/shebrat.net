@@ -43,26 +43,46 @@ public static class ShebratHostingExtensions
             moduleInstance.ConfigureHostApplicationBuilder(builder);
         return builder;
     }
+    
+    public static IHostApplicationBuilder AddShebratHostModuleRunner(this IHostApplicationBuilder builder)
+    {
+        builder.Services.TryAddSingleton<IShebratHostModuleRunner>(provider =>
+        {
+            var moduleSet = provider.GetRequiredService<IShebratHostModuleSet>();
+            var logger = provider.GetRequiredService<ILogger<ShebratHostModuleRunner>>();
+            // The runner copies the modules, so later ones would never start
+            moduleSet.Lock("HostModuleRunner is created");
+            return new ShebratHostModuleRunner(moduleSet.Modules, provider, logger);
+        });
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<IShebratHostModuleRunner>());
+        return builder;
+    }
 
     /// <summary>
     /// The module set is registered as an instance, so all extension methods find the same one before the container exists
     /// </summary>
-    internal static IShebratHostModuleSet GetOrAddShebratHostModuleSet(IServiceCollection services)
+    public static IShebratHostModuleSet GetOrAddShebratHostModuleSet(this IServiceCollection services)
     {
         var descriptor = services.FirstOrDefault(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IShebratHostModuleSet));
-        if (descriptor?.ImplementationInstance is IShebratHostModuleSet existingModules)
-            return existingModules;
+        if (descriptor?.ImplementationInstance is IShebratHostModuleSet existingModuleSet)
+            return existingModuleSet;
 
-        var modules = new ShebratHostModuleSet();
-        services.AddSingleton<IShebratHostModuleSet>(modules);
-        services.TryAddSingleton<IFileSystem>(_ => new FileSystem());
-        services.TryAddSingleton<IShebratHostModuleRunner>(provider =>
-        {
-            // The runner copies the modules, so later ones would never start
-            modules.Lock("Module runner is created");
-            return new ShebratHostModuleRunner(modules.Modules, provider, provider.GetRequiredService<ILogger<ShebratHostModuleRunner>>());
-        });
-        services.AddHostedService(provider => provider.GetRequiredService<IShebratHostModuleRunner>());
-        return modules;
+        var moduleSet = new ShebratHostModuleSet();
+        services.AddSingleton<IShebratHostModuleSet>(moduleSet);
+        return moduleSet;
+    }
+
+    public static IHostApplicationBuilder AddShebratHostModuleSetup(this IHostApplicationBuilder builder, out IShebratHostModuleSet moduleSet)
+    {
+        moduleSet = builder.Services.GetOrAddShebratHostModuleSet();
+        builder.AddShebratHostModuleRunner();
+        return builder;
+    }
+    
+    public static IHostApplicationBuilder AddShebratCommonSetup(this IHostApplicationBuilder builder, out IShebratHostModuleSet moduleSet)
+    {
+        builder.AddShebratHostModuleSetup(out moduleSet);
+        builder.Services.TryAddSingleton<IFileSystem>(_ => new FileSystem());
+        return builder;
     }
 }
