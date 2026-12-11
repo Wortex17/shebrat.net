@@ -1,0 +1,51 @@
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Nodes;
+
+namespace Shebrat.Core.Settings;
+
+/// <summary>
+/// Resolves settings through multiple layers.
+/// </summary>
+public class SettingsLayerStack : IReadableSettings
+{
+    /// <summary>
+    /// The layers by priority, lowest first, eg. <c>Default</c> to <c>HostOverrides</c>
+    /// </summary>
+    public IReadOnlyList<IReadableSettingsLayer> Layers { get; }
+
+    public SettingsLayerStack(IEnumerable<IReadableSettingsLayer> layers)
+    {
+        Layers = [.. layers];
+        var duplicateNames = Layers.GroupBy(layer => layer.LayerName).Where(group => group.Count() > 1).Select(group => group.Key).ToList();
+        if (duplicateNames.Count > 0)
+            throw new ArgumentException($"Layer names must be unique: {string.Join(", ", duplicateNames)}", nameof(layers));
+    }
+
+    public bool TryGet<T>(string key, [MaybeNullWhen(false)] out T value)
+    {
+        if (TryFind(key, out var rawValue, out var layer))
+            return SettingsUtil.TryConvertRawToTyped(rawValue, key, layer.LayerName, out value);
+        value = default;
+        return false;
+    }
+
+    public bool TryGetRaw(string key, out JsonNode? rawValue)
+    {
+        return TryFind(key, out rawValue, out _);
+    }
+    
+    private bool TryFind(string key, out JsonNode? rawValue, [NotNullWhen(true)] out IReadableSettingsLayer? layer)
+    {
+        //The highest layer that has the key decides, even if its value is null
+        SettingsUtil.ValidateKey(key);
+        for (var index = Layers.Count - 1; index >= 0; index--)
+        {
+            layer = Layers[index];
+            if (layer.TryGetRaw(key, out rawValue))
+                return true;
+        }
+        rawValue = null;
+        layer = null;
+        return false;
+    }
+}
