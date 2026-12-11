@@ -2,5 +2,6 @@
   <Project Path="Shebrat.ClientSample.ASP/Shebrat.ClientSample.ASP.csproj" />
   <Project Path="Shebrat.ClientSample.CLI/Shebrat.ClientSample.CLI.csproj" />
   <Project Path="Shebrat.Core/Shebrat.Core.csproj" />
+  <Project Path="Shebrat.Core.Tests/Shebrat.Core.Tests.csproj" />
   <Project Path="Shebrat.LP/Shebrat.LP.csproj" />
 </Solution>
