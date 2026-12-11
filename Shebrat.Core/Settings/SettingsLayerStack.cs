@@ -6,7 +6,7 @@ namespace Shebrat.Core.Settings;
 /// <summary>
 /// Resolves settings through multiple layers.
 /// </summary>
-public class SettingsLayerStack : IReadableSettings
+public class SettingsLayerStack : IReadableSettings, ISettingsResolver
 {
     /// <summary>
     /// The layers by priority, lowest first, eg. <c>Default</c> to <c>HostOverrides</c>
@@ -33,10 +33,27 @@ public class SettingsLayerStack : IReadableSettings
     {
         return TryFind(key, out rawValue, out _);
     }
+
+    public IResolvedSetting Resolve(string key)
+    {
+        SettingsUtil.ValidateKey(key);
+        List<ResolvedSettingLayer> trace = [];
+        JsonNode? resolvedValue = null;
+        foreach (var layer in Layers)
+        {
+            if (!layer.TryGetRaw(key, out var rawValue))
+                continue;
+            // Redefine is the only instruction for now: the value replaces all lower ones, even if it is null
+            trace.Add(new ResolvedSettingLayer(layer, SettingLayerInstruction.Redefine));
+            resolvedValue = rawValue;
+        }
+        return new ResolvedSetting(key, trace.AsReadOnly(), resolvedValue);
+    }
     
     private bool TryFind(string key, out JsonNode? rawValue, [NotNullWhen(true)] out IReadableSettingsLayer? layer)
     {
-        //The highest layer that has the key decides, even if its value is null
+        // Fast path, must give the same result as Resolve: while every layer redefines,
+        // the highest layer that has the key decides, even if its value is null
         SettingsUtil.ValidateKey(key);
         for (var index = Layers.Count - 1; index >= 0; index--)
         {

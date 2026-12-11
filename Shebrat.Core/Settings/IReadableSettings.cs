@@ -5,7 +5,6 @@ namespace Shebrat.Core.Settings;
 
 /// <summary>
 /// Settings by key, eg. <c>ui.theme</c>.
-/// Keys are case-sensitive.
 /// </summary>
 public interface IReadableSettings
 {
