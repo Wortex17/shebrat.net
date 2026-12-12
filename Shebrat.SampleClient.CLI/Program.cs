@@ -22,7 +22,7 @@ LogUtils.LogHostProcessStart(logger, typeof(Program).Assembly, args);
 await host.StartAsync();
 var appSettings = host.Services.GetRequiredService<IShebratSettingsService>();
 if (InteractiveShell.IsRequested(args))
-    await new InteractiveShell(typeof(Program).Assembly).RunAsync(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+    await new InteractiveShell(typeof(Program).Assembly, appSettings).RunAsync(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
 else
     Console.WriteLine($"{hostName} is not implemented yet. Run it with {InteractiveShell.LongOption} or {InteractiveShell.ShortOption} for the interactive mode.");
 await host.StopAsync();

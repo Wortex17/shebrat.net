@@ -1,6 +1,9 @@
 ﻿using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 using Shebrat.Core.Logging;
+using Shebrat.Core.Settings;
+using Shebrat.Core.Settings.Defaults;
 
 namespace Shebrat.SampleClient.CLI;
 
@@ -17,13 +20,17 @@ public class InteractiveShell
         return args.Contains(LongOption) || args.Contains(ShortOption);
     }
 
-    public InteractiveShell(Assembly hostAssembly)
+    public InteractiveShell(Assembly hostAssembly, IShebratSettingsService settings)
     {
         _hostAssembly = hostAssembly;
+        _settings = settings;
         _actions = new Dictionary<string, ShellAction>(StringComparer.OrdinalIgnoreCase);
-        AddAction(new ShellAction(["quit", "exit", "q"], "Quits the program", () => false));
-        AddAction(new ShellAction(["help", "?"], "Lists the actions", () => { WriteHelp(); return true; }));
-        AddAction(new ShellAction(["version"], "Shows version information", () => { WriteVersion(); return true; }));
+        AddAction(new ShellAction(["quit", "exit", "q"], "", "Quits the program", _ => false));
+        AddAction(new ShellAction(["help", "?"], "", "Lists the actions", _ => { WriteHelp(); return true; }));
+        AddAction(new ShellAction(["version"], "", "Shows version information", _ => { WriteVersion(); return true; }));
+        AddAction(new ShellAction(["get"], "<key>", "Shows the value of a setting", arguments => { GetSetting(arguments); return true; }));
+        AddAction(new ShellAction(["resolve"], "<key>", "Shows the value of a setting and the layers that define it", arguments => { ResolveSetting(arguments); return true; }));
+        AddAction(new ShellAction(["set"], SetUsage, $"Sets a setting in {DefaultLayerName} or the given layer. Type auto (default) reads the value as JSON if possible, otherwise as text; str always as text", arguments => { SetSetting(arguments); return true; }));
     }
 
     /// <param name="stoppingToken">Ends the loop, eg. <see cref="Microsoft.Extensions.Hosting.IHostApplicationLifetime.ApplicationStopping"/></param>
@@ -52,24 +59,35 @@ public class InteractiveShell
             }
 
             // Windows PowerShell 5.1 starts piped input with a byte order mark
-            var name = line.TrimStart('\uFEFF').Trim();
-            if (name.Length == 0)
+            var parts = line.TrimStart('﻿').Split(' ', 2, SplitOptions);
+            if (parts.Length == 0)
                 continue;
-            if (!_actions.TryGetValue(name, out var action))
+            if (!_actions.TryGetValue(parts[0], out var action))
             {
-                Console.WriteLine($"Unknown action '{name}'. Type 'help' for the actions.");
+                Console.WriteLine($"Unknown action '{parts[0]}'. Type 'help' for the actions.");
                 continue;
             }
-            if (!action.Run())
+            if (!action.Run(parts.Length > 1 ? parts[1] : ""))
                 return;
         }
     }
 
+    /// <summary>
+    /// The layer <c>set</c> writes to unless another one is given, as settings changed at runtime are not meant to be kept
+    /// </summary>
+    private const string DefaultLayerName = DefaultSettingLayerNames.HostRuntime;
+
+    private const string SetUsage = "[-l <layer>] [-t auto|str] <key> <value>";
+
+    private const StringSplitOptions SplitOptions = StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries;
+
     private readonly Assembly _hostAssembly;
+    private readonly IShebratSettingsService _settings;
     private readonly Dictionary<string, ShellAction> _actions;
 
-    /// <param name="Run">Returns false to quit the loop</param>
-    private sealed record ShellAction(string[] Names, string Description, Func<bool> Run);
+    /// <param name="Arguments">How to write the arguments, for the help</param>
+    /// <param name="Run">Gets the text after the action name. Returns false to quit the loop</param>
+    private sealed record ShellAction(string[] Names, string Arguments, string Description, Func<string, bool> Run);
 
     private void AddAction(ShellAction action)
     {
@@ -79,8 +97,11 @@ public class InteractiveShell
 
     private void WriteHelp()
     {
-        foreach (var action in _actions.Values.Distinct())
-            Console.WriteLine($"  {string.Join(", ", action.Names),-16} {action.Description}");
+        var usages = _actions.Values.Distinct().Select(action => (Usage: $"{string.Join(", ", action.Names)} {action.Arguments}".TrimEnd(), action.Description)).ToList();
+        var usageWidth = usages.Max(entry => entry.Usage.Length);
+        foreach (var (usage, description) in usages)
+            Console.WriteLine($"  {usage.PadRight(usageWidth)}  {description}");
+        Console.WriteLine($"  Layers, lowest priority first: {string.Join(", ", _settings.GetSettingsLayerStack().ReadableLayers.Select(DescribeLayer))}");
     }
 
     private void WriteVersion()
@@ -90,5 +111,105 @@ public class InteractiveShell
         Console.WriteLine($"  Core     {coreAssembly.GetName().Name} {LogUtils.GetVersion(coreAssembly)}");
         Console.WriteLine($"  Runtime  {RuntimeInformation.FrameworkDescription} ({RuntimeInformation.RuntimeIdentifier})");
         Console.WriteLine($"  OS       {RuntimeInformation.OSDescription}");
+    }
+
+    private void GetSetting(string arguments)
+    {
+        if (!TrySplitArguments(arguments, 1, "get <key>", out var parts))
+            return;
+        var key = parts[0];
+        Console.WriteLine(_settings.TryGetSettingValueRaw(key, out var rawValue) ? $"  {key} = {ToJson(rawValue)}" : $"  {key} is not set");
+    }
+
+    private void ResolveSetting(string arguments)
+    {
+        if (!TrySplitArguments(arguments, 1, "resolve <key>", out var parts))
+            return;
+        var resolved = _settings.GetSettingsLayerStack().Resolve(parts[0]);
+        if (!resolved.TryGetValueRaw(out var rawValue))
+        {
+            Console.WriteLine($"  {resolved.Key} is not set in any layer");
+            return;
+        }
+        Console.WriteLine($"  {resolved.Key} = {ToJson(rawValue)}");
+        Console.WriteLine("  Defined by, lowest priority first:");
+        var layerNameWidth = resolved.Layers.Max(entry => entry.Layer.LayerName.Length);
+        foreach (var entry in resolved.Layers)
+        {
+            // The layers' current values, the resolved value above was taken before
+            var layerValue = entry.Layer.TryGetSettingValueRaw(resolved.Key, out var layerRawValue) ? ToJson(layerRawValue) : "(removed since)";
+            var decides = ReferenceEquals(entry.Layer, resolved.Layers[^1].Layer) ? "  <- decides" : "";
+            Console.WriteLine($"    {entry.Layer.LayerName.PadRight(layerNameWidth)}  {entry.Instruction}  {layerValue}{decides}");
+        }
+    }
+
+    private void SetSetting(string arguments)
+    {
+        const string usage = $"set {SetUsage}";
+        var layerName = DefaultLayerName;
+        Func<string, JsonNode?> parseValue = SettingsCliUtils.ParseValue;
+        // Options come first, in any order; the first other word is the key
+        while (true)
+        {
+            var option = arguments.Split(' ', 2, SplitOptions);
+            if (option.Length == 0 || option[0] is not ("-l" or "--layer" or "-t" or "--type"))
+                break;
+            if (!TrySplitArguments(option.Length > 1 ? option[1] : "", 2, usage, out var optionParts))
+                return;
+            arguments = optionParts[1];
+            if (option[0] is "-l" or "--layer")
+            {
+                layerName = optionParts[0];
+                continue;
+            }
+            switch (optionParts[0].ToLowerInvariant())
+            {
+                case "auto":
+                    parseValue = SettingsCliUtils.ParseValue;
+                    break;
+                case "str":
+                    parseValue = text => JsonValue.Create(text);
+                    break;
+                default:
+                    Console.WriteLine($"  Unknown type '{optionParts[0]}'. Use auto or str.");
+                    return;
+            }
+        }
+        if (!TrySplitArguments(arguments, 2, usage, out var parts))
+            return;
+        var (key, value) = (parts[0], parts[1]);
+        var stack = _settings.GetSettingsLayerStack();
+        if (!stack.TryGetWritableLayer(layerName, out _))
+        {
+            Console.WriteLine($"  There is no writable layer named '{layerName}'. Writable layers: {string.Join(", ", stack.WritableLayers.Select(layer => layer.LayerName))}");
+            return;
+        }
+        var rawValue = parseValue(value);
+        stack.SetSettingValueRawOnLayer(layerName, key, rawValue);
+        Console.WriteLine($"  Set {key} = {ToJson(rawValue)} in {layerName}");
+        if (stack.Resolve(key).Layers[^1].Layer.LayerName != layerName)
+            Console.WriteLine($"  Note: a higher layer defines {key} as well and hides this value. See 'resolve {key}'.");
+    }
+
+    /// <summary>
+    /// Splits <paramref name="arguments"/> at spaces into exactly <paramref name="count"/> parts; the last part keeps its inner spaces.
+    /// </summary>
+    private static bool TrySplitArguments(string arguments, int count, string usage, out string[] parts)
+    {
+        parts = arguments.Split(' ', count, SplitOptions);
+        if (parts.Length == count)
+            return true;
+        Console.WriteLine($"  Usage: {usage}");
+        return false;
+    }
+
+    private static string ToJson(JsonNode? rawValue)
+    {
+        return rawValue?.ToJsonString() ?? "null";
+    }
+
+    private static string DescribeLayer(IReadableSettingsLayer layer)
+    {
+        return layer is IWritableSettingsLayer ? layer.LayerName : $"{layer.LayerName} (read-only)";
     }
 }
