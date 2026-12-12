@@ -215,11 +215,6 @@ public class SettingsLayerStackTests
         Assert.Equal("contrast", stack.GetOrDefaultSettingValue("theme", ""));
     }
 
-    [Fact]
-    public void Stack_DoesNotOfferWriting()
-    {
-        Assert.False(typeof(IWritableSettings).IsAssignableFrom(typeof(SettingsLayerStack)));
-    }
 
     [Theory]
     [InlineData(null)]

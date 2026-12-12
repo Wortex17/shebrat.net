@@ -6,12 +6,19 @@ namespace Shebrat.Core.Settings;
 /// <summary>
 /// Resolves settings through multiple layers.
 /// </summary>
-public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettingsLayerStack, ISettingsResolver
+public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettingsLayerStack, IWritableSettings, ISettingsResolver
 {
     public IReadOnlyList<IReadableSettingsLayer> ReadableLayers { get; }
     public IReadOnlyList<IWritableSettingsLayer> WritableLayers { get; }
+    public IWritableSettingsLayer? DefaultWritableLayer { get; }
 
-    public SettingsLayerStack(IEnumerable<IReadableSettingsLayer> layers)
+    /// <param name="layers">The layers by priority, lowest priority first</param>
+    /// <param name="defaultWritableLayerName">
+    /// The layer that <see cref="SetSettingValue{T}"/>, <see cref="SetSettingValueRaw"/> and <see cref="RemoveSettingValue"/> write to.
+    /// Without one, only the methods naming a layer can write.
+    /// </param>
+    /// <exception cref="ArgumentException">The layer names are not unique, or there is no writable layer named <paramref name="defaultWritableLayerName"/></exception>
+    public SettingsLayerStack(IEnumerable<IReadableSettingsLayer> layers, string? defaultWritableLayerName = null)
     {
         ReadableLayers = [.. layers];
         var duplicateNames = ReadableLayers.GroupBy(layer => layer.LayerName).Where(group => group.Count() > 1).Select(group => group.Key).ToList();
@@ -19,6 +26,12 @@ public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettings
             throw new ArgumentException($"Layer names must be unique: {string.Join(", ", duplicateNames)}", nameof(layers));
         
         WritableLayers = [.. ReadableLayers.OfType<IWritableSettingsLayer>()];
+
+        if (defaultWritableLayerName is null)
+            return;
+        if (!TryGetWritableLayer(defaultWritableLayerName, out var defaultWritableLayer))
+            throw new ArgumentException($"There is no writable settings layer named '{defaultWritableLayerName}' to write to by default", nameof(defaultWritableLayerName));
+        DefaultWritableLayer = defaultWritableLayer;
     }
 
     public bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value)
@@ -66,6 +79,35 @@ public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettings
         return SettingsUtil.ResolveSettingInStack(key, ReadableLayers);
     }
     
+    /// <summary>
+    /// Sets <paramref name="key"/> in the <see cref="DefaultWritableLayer"/>.
+    /// A higher layer that defines the same key still hides the value from readers.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The stack has no <see cref="DefaultWritableLayer"/></exception>
+    /// <exception cref="ArgumentException">The key is invalid, or the value cannot be stored</exception>
+    public void SetSettingValue<T>(string key, T value)
+    {
+        GetRequiredDefaultWritableLayer().SetSettingValue(key, value);
+    }
+
+    /// <inheritdoc cref="SetSettingValue{T}"/>
+    /// <remarks>Stores a copy; later changes of <paramref name="rawValue"/> do not change the setting.</remarks>
+    public void SetSettingValueRaw(string key, JsonNode? rawValue)
+    {
+        GetRequiredDefaultWritableLayer().SetSettingValueRaw(key, rawValue);
+    }
+
+    /// <summary>
+    /// Removes <paramref name="key"/> from the <see cref="DefaultWritableLayer"/>, so lower layers can define it again.
+    /// </summary>
+    /// <returns>Whether the layer had the key</returns>
+    /// <exception cref="InvalidOperationException">The stack has no <see cref="DefaultWritableLayer"/></exception>
+    /// <exception cref="ArgumentException">The key is invalid</exception>
+    public bool RemoveSettingValue(string key)
+    {
+        return GetRequiredDefaultWritableLayer().RemoveSettingValue(key);
+    }
+
     /// <inheritdoc />
     public void SetSettingValueOnLayer<T>(string layerName, string key, T value)
     {
@@ -95,6 +137,12 @@ public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettings
     private bool TryFind(string key, out JsonNode? rawValue)
     {
         return SettingsUtil.TryResolveSettingValueInStack(key, ReadableLayers, out rawValue);
+    }
+
+    private IWritableSettingsLayer GetRequiredDefaultWritableLayer()
+    {
+        return DefaultWritableLayer
+               ?? throw new InvalidOperationException("The settings layer stack has no default writable layer. Write to a named layer instead.");
     }
 
     private IWritableSettingsLayer GetRequiredWritableLayer(string layerName)

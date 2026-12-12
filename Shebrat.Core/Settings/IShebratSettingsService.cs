@@ -1,6 +1,6 @@
 ﻿namespace Shebrat.Core.Settings;
 
-public interface IShebratSettingsService : IReadableSettings
+public interface IShebratSettingsService : IWritableSettings
 {
     SettingsLayerStack GetSettingsLayerStack();
 }

@@ -33,6 +33,21 @@ public class ShebratSettingsService : IShebratSettingsService
         GetSettingsLayerStack().FindReadableSettingsKeys(keys);
     }
 
+    public void SetSettingValue<T>(string key, T value)
+    {
+        GetSettingsLayerStack().SetSettingValue(key, value);
+    }
+
+    public void SetSettingValueRaw(string key, JsonNode? rawValue)
+    {
+        GetSettingsLayerStack().SetSettingValueRaw(key, rawValue);
+    }
+
+    public bool RemoveSettingValue(string key)
+    {
+        return GetSettingsLayerStack().RemoveSettingValue(key);
+    }
+
     public SettingsLayerStack GetSettingsLayerStack()
     {
         return _settingsLayerStack;

@@ -11,6 +11,11 @@ public interface IWritableSettingsLayerStack
     public IReadOnlyList<IWritableSettingsLayer> WritableLayers { get; }
 
     /// <summary>
+    /// The layer written to by the methods that name no layer, or <c>null</c> if they cannot write
+    /// </summary>
+    IWritableSettingsLayer? DefaultWritableLayer { get; }
+
+    /// <summary>
     /// Sets <paramref name="key"/> in the layer named <paramref name="layerName"/>.
     /// A higher layer that defines the same key still hides the value from readers.
     /// </summary>
