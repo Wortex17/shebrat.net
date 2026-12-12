@@ -1,13 +1,19 @@
 ﻿using Shebrat.SampleClient.ASP;
+using Shebrat.SampleClient.ASP.Pages;
 using Shebrat.Core.Hosting;
 using Shebrat.Core.Logging;
+using Shebrat.Core.Settings;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddShebratLogging(args)
+    .AddShebratSettingsSetup(args)
     .AddShebratSessionSetup()
     .AddShebratHostModuleSetup(out _)
     .AddShebratHostModule<HelloWorldModule>();
 
 var app = builder.Build();
-app.MapGet("/", () => "Hello World!");
+app.MapGet(HomePage.Path, HomePage.Get);
+app.MapGet(SettingsPage.Path, SettingsPage.Get);
+// Without antiforgery to keep the sample simple; other sites can post this form, so production servers should use antiforgery
+app.MapPost(SettingsPage.Path, SettingsPage.Post).DisableAntiforgery();
 app.Run();
