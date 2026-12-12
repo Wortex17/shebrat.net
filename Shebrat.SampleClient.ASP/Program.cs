@@ -1,4 +1,4 @@
-﻿using Shebrat.ClientSample.ASP;
+﻿using Shebrat.SampleClient.ASP;
 using Shebrat.Core.Hosting;
 using Shebrat.Core.Logging;
 

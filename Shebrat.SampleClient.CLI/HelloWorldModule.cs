@@ -1,6 +1,8 @@
-﻿using Shebrat.Core.Hosting;
+﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Shebrat.Core.Hosting;
 
-namespace Shebrat.ClientSample.ASP;
+namespace Shebrat.SampleClient.CLI;
 
 public class HelloWorldModule : IShebratHostModule
 {
