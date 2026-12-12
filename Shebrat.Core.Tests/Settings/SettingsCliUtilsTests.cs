@@ -319,7 +319,7 @@ public class SettingsCliUtilsTests
     [Fact]
     public void DefaultSetup_FillsHostRuntimeLayer()
     {
-        var stack = DefaultSettingLayerSetup.CreateStack(["--setting:a=1", "--setting-str:b=2", "unrelated"], includeSystem: true, out var errors);
+        var stack = DefaultSettingLayerSetup.CreateStack(["--setting:a=1", "--setting-str:b=2", "unrelated"], out var errors);
 
         Assert.Empty(errors);
         Assert.True(stack.TryGetWritableLayer(DefaultSettingLayerNames.HostRuntime, out var hostRuntime));
@@ -332,7 +332,7 @@ public class SettingsCliUtilsTests
     [Fact]
     public void DefaultSetup_HostRuntimeOverridesLowerLayers()
     {
-        var stack = DefaultSettingLayerSetup.CreateStack(["--setting:key=null", "--setting-str:text=cli"], includeSystem: true, out _);
+        var stack = DefaultSettingLayerSetup.CreateStack(["--setting:key=null", "--setting-str:text=cli"], out _);
         stack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostDefault, "key", 1);
         stack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostUser, "text", "user");
 
@@ -343,7 +343,7 @@ public class SettingsCliUtilsTests
     [Fact]
     public void DefaultSetup_ReportsSkippedOptions()
     {
-        var stack = DefaultSettingLayerSetup.CreateStack(["--setting:=1", "--setting:ok=1"], includeSystem: true, out var errors);
+        var stack = DefaultSettingLayerSetup.CreateStack(["--setting:=1", "--setting:ok=1"], out var errors);
 
         Assert.Single(errors);
         Assert.Equal(1, stack.GetOrDefaultSettingValue("ok", 0));
@@ -352,7 +352,7 @@ public class SettingsCliUtilsTests
     [Fact]
     public void DefaultSetup_AcceptsAnyList()
     {
-        var stack = DefaultSettingLayerSetup.CreateStack(new List<string> { "--setting:a=1" }, includeSystem: true, out _);
+        var stack = DefaultSettingLayerSetup.CreateStack(new List<string> { "--setting:a=1" }, out _);
 
         Assert.Equal(1, stack.GetOrDefaultSettingValue("a", 0));
     }

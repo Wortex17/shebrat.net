@@ -4,7 +4,7 @@ public static class DefaultSettingLayerSetup
 {
     /// <param name="args">Read into the <see cref="DefaultSettingLayerNames.HostRuntime"/> layer, see <see cref="SettingsCliUtils.ReadValues"/></param>
     /// <param name="argumentErrors">One message per skipped command line option</param>
-    public static SettingsLayerStack CreateStack(IReadOnlyList<string> args, bool includeSystem, out List<string> argumentErrors)
+    public static SettingsLayerStack CreateStack(IReadOnlyList<string> args, out List<string> argumentErrors)
     {
         var hostDefaultSettings = new SettingsLayerStore(DefaultSettingLayerNames.HostDefault);
         var systemProfileSettings = new SettingsLayerStore(DefaultSettingLayerNames.SystemProfile);

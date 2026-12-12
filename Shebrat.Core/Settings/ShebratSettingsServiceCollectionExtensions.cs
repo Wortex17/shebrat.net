@@ -14,7 +14,7 @@ public static class ShebratSettingsServiceCollectionExtensions
     
     public static IServiceCollection AddShebratSettingsSetup(this IServiceCollection services, IReadOnlyList<string> args)
     {
-        services.TryAddScoped<IShebratSettingsSetupService>(serviceProvider => ActivatorUtilities.CreateInstance<ShebratSettingsDefaultSetupService>(serviceProvider, [args, true]));
+        services.TryAddScoped<IShebratSettingsSetupService>(serviceProvider => ActivatorUtilities.CreateInstance<ShebratSettingsDefaultSetupService>(serviceProvider, [args]));
         services.TryAddSingleton<IShebratSettingsService, ShebratSettingsService>();
         return services;
     }
