@@ -12,8 +12,8 @@ public class SettingsLayerStackTests
     private sealed class ReadOnlyLayer(SettingsLayerStore inner) : IReadableSettingsLayer
     {
         public string LayerName => inner.LayerName;
-        public bool TryGet<T>(string key, [MaybeNullWhen(false)] out T value) => inner.TryGet(key, out value);
-        public bool TryGetRaw(string key, out JsonNode? rawValue) => inner.TryGetRaw(key, out rawValue);
+        public bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value) => inner.TryGetSettingValue(key, out value);
+        public bool TryGetSettingValueRaw(string key, out JsonNode? rawValue) => inner.TryGetSettingValueRaw(key, out rawValue);
     }
 
     private static readonly string[] LayerNames =
@@ -39,16 +39,16 @@ public class SettingsLayerStackTests
         var stack = new SettingsLayerStack([]);
 
         Assert.Empty(stack.Layers);
-        Assert.False(stack.TryGet<int>("key", out _));
-        Assert.False(stack.TryGetRaw("key", out _));
+        Assert.False(stack.TryGetSettingValue<int>("key", out _));
+        Assert.False(stack.TryGetSettingValueRaw("key", out _));
     }
 
     [Fact]
     public void TryGet_WithoutValue_ReturnsFalse()
     {
-        Assert.False(_stack.TryGet<int>("missing", out _));
-        Assert.False(_stack.TryGetRaw("missing", out _));
-        Assert.Equal(7, _stack.GetOrDefault("missing", 7));
+        Assert.False(_stack.TryGetSettingValue<int>("missing", out _));
+        Assert.False(_stack.TryGetSettingValueRaw("missing", out _));
+        Assert.Equal(7, _stack.GetOrDefaultSettingValue("missing", 7));
     }
 
     [Fact]
@@ -56,69 +56,69 @@ public class SettingsLayerStackTests
     {
         for (var index = 0; index < LayerNames.Length; index++)
         {
-            _layers[LayerNames[index]].Set("key", LayerNames[index]);
-            Assert.Equal(LayerNames[index], _stack.GetOrDefault("key", ""));
+            _layers[LayerNames[index]].SetSettingValue("key", LayerNames[index]);
+            Assert.Equal(LayerNames[index], _stack.GetOrDefaultSettingValue("key", ""));
         }
     }
 
     [Fact]
     public void LowerLayers_DoNotOverrideHigherOnes()
     {
-        _layers["ClientUser"].Set("key", "ClientUser");
-        _layers["Default"].Set("key", "Default");
-        _layers["HostUser"].Set("key", "HostUser");
+        _layers["ClientUser"].SetSettingValue("key", "ClientUser");
+        _layers["Default"].SetSettingValue("key", "Default");
+        _layers["HostUser"].SetSettingValue("key", "HostUser");
 
-        Assert.Equal("ClientUser", _stack.GetOrDefault("key", ""));
+        Assert.Equal("ClientUser", _stack.GetOrDefaultSettingValue("key", ""));
     }
 
     [Fact]
     public void MissingKey_FallsThroughToLowerLayer()
     {
-        _layers["Default"].Set("theme", "light");
-        _layers["HostOverrides"].Set("other", 1);
+        _layers["Default"].SetSettingValue("theme", "light");
+        _layers["HostOverrides"].SetSettingValue("other", 1);
 
-        Assert.Equal("light", _stack.GetOrDefault("theme", ""));
+        Assert.Equal("light", _stack.GetOrDefaultSettingValue("theme", ""));
     }
 
     [Fact]
     public void Remove_RevealsLowerLayer()
     {
-        _layers["Default"].Set("theme", "light");
-        _layers["HostUser"].Set("theme", "dark");
+        _layers["Default"].SetSettingValue("theme", "light");
+        _layers["HostUser"].SetSettingValue("theme", "dark");
 
-        _layers["HostUser"].Remove("theme");
+        _layers["HostUser"].RemoveSettingValue("theme");
 
-        Assert.Equal("light", _stack.GetOrDefault("theme", ""));
+        Assert.Equal("light", _stack.GetOrDefaultSettingValue("theme", ""));
     }
 
     [Fact]
     public void Null_HidesLowerLayers()
     {
-        _layers["Default"].Set("theme", "light");
-        _layers["HostUser"].SetRaw("theme", null);
+        _layers["Default"].SetSettingValue("theme", "light");
+        _layers["HostUser"].SetSettingValueRaw("theme", null);
 
-        Assert.False(_stack.TryGet<string>("theme", out _));
-        Assert.True(_stack.TryGetRaw("theme", out var rawValue));
+        Assert.False(_stack.TryGetSettingValue<string>("theme", out _));
+        Assert.True(_stack.TryGetSettingValueRaw("theme", out var rawValue));
         Assert.Null(rawValue);
-        Assert.Equal("fallback", _stack.GetOrDefault("theme", "fallback"));
+        Assert.Equal("fallback", _stack.GetOrDefaultSettingValue("theme", "fallback"));
     }
 
     [Fact]
     public void Null_CanBeOverriddenByHigherLayer()
     {
-        _layers["HostUser"].SetRaw("theme", null);
-        _layers["ClientUser"].Set("theme", "dark");
+        _layers["HostUser"].SetSettingValueRaw("theme", null);
+        _layers["ClientUser"].SetSettingValue("theme", "dark");
 
-        Assert.Equal("dark", _stack.GetOrDefault("theme", ""));
+        Assert.Equal("dark", _stack.GetOrDefaultSettingValue("theme", ""));
     }
 
     [Fact]
     public void IncompatibleValue_InHigherLayer_ThrowsInsteadOfFallingBack()
     {
-        _layers["Default"].Set("size", 12);
-        _layers["ClientUser"].Set("size", "large");
+        _layers["Default"].SetSettingValue("size", 12);
+        _layers["ClientUser"].SetSettingValue("size", "large");
 
-        var exception = Assert.Throws<InvalidOperationException>(() => _stack.TryGet<int>("size", out _));
+        var exception = Assert.Throws<InvalidOperationException>(() => _stack.TryGetSettingValue<int>("size", out _));
         Assert.Contains("'ClientUser'", exception.Message);
         Assert.Contains("'size'", exception.Message);
     }
@@ -126,40 +126,40 @@ public class SettingsLayerStackTests
     [Fact]
     public void WholeValues_AreReplacedNotMerged()
     {
-        _layers["Default"].SetRaw("window", JsonNode.Parse("""{"width":800,"height":600}"""));
-        _layers["HostUser"].SetRaw("window", JsonNode.Parse("""{"width":1024}"""));
+        _layers["Default"].SetSettingValueRaw("window", JsonNode.Parse("""{"width":800,"height":600}"""));
+        _layers["HostUser"].SetSettingValueRaw("window", JsonNode.Parse("""{"width":1024}"""));
 
-        Assert.True(_stack.TryGetRaw("window", out var rawValue));
+        Assert.True(_stack.TryGetSettingValueRaw("window", out var rawValue));
         Assert.Equal("""{"width":1024}""", rawValue!.ToJsonString());
     }
 
     [Fact]
     public void Arrays_AreReplacedNotMerged()
     {
-        _layers["Default"].Set("tabs", new[] { "Home", "Settings" });
-        _layers["HostUser"].Set("tabs", new[] { "Home" });
+        _layers["Default"].SetSettingValue("tabs", new[] { "Home", "Settings" });
+        _layers["HostUser"].SetSettingValue("tabs", new[] { "Home" });
 
-        Assert.Equal(["Home"], _stack.GetOrDefault<string[]>("tabs", []));
+        Assert.Equal(["Home"], _stack.GetOrDefaultSettingValue<string[]>("tabs", []));
     }
 
     [Fact]
     public void Stack_SeesLaterChangesOfLayers()
     {
-        Assert.False(_stack.TryGetRaw("key", out _));
+        Assert.False(_stack.TryGetSettingValueRaw("key", out _));
 
-        _layers["Global"].Set("key", 1);
+        _layers["Global"].SetSettingValue("key", 1);
 
-        Assert.Equal(1, _stack.GetOrDefault("key", 0));
+        Assert.Equal(1, _stack.GetOrDefaultSettingValue("key", 0));
     }
 
     [Fact]
     public void TryGetRaw_ReturnsCopy()
     {
-        _layers["Default"].SetRaw("list", new JsonArray(1));
-        Assert.True(_stack.TryGetRaw("list", out var rawValue));
+        _layers["Default"].SetSettingValueRaw("list", new JsonArray(1));
+        Assert.True(_stack.TryGetSettingValueRaw("list", out var rawValue));
         rawValue!.AsArray().Add(2);
 
-        Assert.True(_stack.TryGetRaw("list", out var again));
+        Assert.True(_stack.TryGetSettingValueRaw("list", out var again));
         Assert.Equal("[1]", again!.ToJsonString());
     }
 
@@ -194,25 +194,25 @@ public class SettingsLayerStackTests
     public void ReadOnlyLayers_TakePart()
     {
         var defaults = new SettingsLayerStore("Default");
-        defaults.Set("theme", "light");
+        defaults.SetSettingValue("theme", "light");
         var user = new SettingsLayerStore("User");
         var stack = new SettingsLayerStack([new ReadOnlyLayer(defaults), user]);
 
-        Assert.Equal("light", stack.GetOrDefault("theme", ""));
-        user.Set("theme", "dark");
-        Assert.Equal("dark", stack.GetOrDefault("theme", ""));
+        Assert.Equal("light", stack.GetOrDefaultSettingValue("theme", ""));
+        user.SetSettingValue("theme", "dark");
+        Assert.Equal("dark", stack.GetOrDefaultSettingValue("theme", ""));
     }
 
     [Fact]
     public void ReadOnlyLayer_AboveWritableLayer_Wins()
     {
         var overrides = new SettingsLayerStore("HostOverrides");
-        overrides.Set("theme", "contrast");
+        overrides.SetSettingValue("theme", "contrast");
         var user = new SettingsLayerStore("User");
-        user.Set("theme", "dark");
+        user.SetSettingValue("theme", "dark");
         var stack = new SettingsLayerStack([user, new ReadOnlyLayer(overrides)]);
 
-        Assert.Equal("contrast", stack.GetOrDefault("theme", ""));
+        Assert.Equal("contrast", stack.GetOrDefaultSettingValue("theme", ""));
     }
 
     [Fact]
@@ -229,8 +229,8 @@ public class SettingsLayerStackTests
     {
         var stack = new SettingsLayerStack([]);
 
-        Assert.ThrowsAny<ArgumentException>(() => stack.TryGet<int>(key!, out _));
-        Assert.ThrowsAny<ArgumentException>(() => stack.TryGetRaw(key!, out _));
+        Assert.ThrowsAny<ArgumentException>(() => stack.TryGetSettingValue<int>(key!, out _));
+        Assert.ThrowsAny<ArgumentException>(() => stack.TryGetSettingValueRaw(key!, out _));
     }
 
     [Fact]
@@ -240,10 +240,10 @@ public class SettingsLayerStackTests
         {
             var layer = _layers[LayerNames[index % LayerNames.Length]];
             if (index % 5 == 0)
-                layer.Remove("key");
+                layer.RemoveSettingValue("key");
             else
-                layer.Set("key", index);
-            _stack.TryGet<int>("key", out _);
+                layer.SetSettingValue("key", index);
+            _stack.TryGetSettingValue<int>("key", out _);
         });
     }
 }

@@ -9,12 +9,12 @@ public interface IWritableSettings : IReadableSettings
     /// </summary>
     /// <remarks><c>null</c>/<c>default</c> is kept as a value</remarks>
     /// <exception cref="ArgumentException">The value cannot be stored, eg. <see cref="double.NaN"/></exception>
-    void Set<T>(string key, T value);
+    void SetSettingValue<T>(string key, T value);
 
-    /// <inheritdoc cref="Set{T}"/>
+    /// <inheritdoc cref="SetSettingValue{T}"/>
     /// <remarks>Stores a copy; later changes of <paramref name="rawValue"/> do not change the setting.</remarks>
-    void SetRaw(string key, JsonNode? rawValue);
+    void SetSettingValueRaw(string key, JsonNode? rawValue);
 
     /// <returns>Whether the key was set</returns>
-    bool Remove(string key);
+    bool RemoveSettingValue(string key);
 }

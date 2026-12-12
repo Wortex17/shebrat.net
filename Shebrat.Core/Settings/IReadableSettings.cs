@@ -13,11 +13,11 @@ public interface IReadableSettings
     /// </summary>
     /// <returns>False if there is no value, or it is <c>null</c></returns>
     /// <exception cref="InvalidOperationException">The value cannot be read as <typeparamref name="T"/></exception>
-    bool TryGet<T>(string key, [MaybeNullWhen(false)] out T value);
+    bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value);
 
     /// <summary>
     /// Gets a copy of the stored JSON value of <paramref name="key"/>
     /// </summary>
     /// <returns>True if the key is set.</returns>
-    bool TryGetRaw(string key, out JsonNode? rawValue);
+    bool TryGetSettingValueRaw(string key, out JsonNode? rawValue);
 }

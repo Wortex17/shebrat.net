@@ -15,14 +15,14 @@ public class SettingsLayerStore : IWritableSettingsLayer
         LayerName = layerName;
     }
 
-    public bool TryGet<T>(string key, [MaybeNullWhen(false)] out T value)
+    public bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value)
     {
         SettingsUtil.ValidateKey(key);
         _settingsRaw.TryGetValue(key, out var rawValue);
         return SettingsUtil.TryConvertRawToTyped(rawValue, key, LayerName, out value);
     }
 
-    public bool TryGetRaw(string key, out JsonNode? rawValue)
+    public bool TryGetSettingValueRaw(string key, out JsonNode? rawValue)
     {
         SettingsUtil.ValidateKey(key);
         var isSet = _settingsRaw.TryGetValue(key, out var storedValue);
@@ -30,19 +30,19 @@ public class SettingsLayerStore : IWritableSettingsLayer
         return isSet;
     }
 
-    public void Set<T>(string key, T value)
+    public void SetSettingValue<T>(string key, T value)
     {
         SettingsUtil.ValidateKey(key);
         _settingsRaw[key] = SettingsUtil.ConvertTypedToRaw(value);
     }
 
-    public void SetRaw(string key, JsonNode? rawValue)
+    public void SetSettingValueRaw(string key, JsonNode? rawValue)
     {
         SettingsUtil.ValidateKey(key);
         _settingsRaw[key] = rawValue?.DeepClone();
     }
 
-    public bool Remove(string key)
+    public bool RemoveSettingValue(string key)
     {
         SettingsUtil.ValidateKey(key);
         return _settingsRaw.TryRemove(key, out _);
