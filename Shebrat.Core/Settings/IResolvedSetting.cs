@@ -25,6 +25,6 @@ public interface IResolvedSetting
     /// <summary>
     /// Gets a copy of the resolved JSON value.
     /// </summary>
-    /// <returns>True if any layer defines the setting, even as <c>null</c>.</returns>
+    /// <returns>True if any layer defines the setting.</returns>
     bool TryGetValueRaw(out JsonNode? rawValue);
 }

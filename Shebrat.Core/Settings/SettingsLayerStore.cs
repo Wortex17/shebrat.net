@@ -30,6 +30,16 @@ public class SettingsLayerStore : IWritableSettingsLayer
         return isSet;
     }
 
+    public void FindReadableSettingsKeys(ICollection<string> keys)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        foreach (var key in _settingsRaw.Keys)
+        {
+            if (!keys.Contains(key))
+                keys.Add(key);
+        }
+    }
+
     public void SetSettingValue<T>(string key, T value)
     {
         SettingsUtil.ValidateKey(key);

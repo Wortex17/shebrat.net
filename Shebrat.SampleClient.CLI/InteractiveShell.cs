@@ -28,9 +28,10 @@ public class InteractiveShell
         AddAction(new ShellAction(["quit", "exit", "q"], "", "Quits the program", _ => false));
         AddAction(new ShellAction(["help", "?"], "", "Lists the actions", _ => { WriteHelp(); return true; }));
         AddAction(new ShellAction(["version"], "", "Shows version information", _ => { WriteVersion(); return true; }));
-        AddAction(new ShellAction(["get"], "<key>", "Shows the value of a setting", arguments => { GetSetting(arguments); return true; }));
-        AddAction(new ShellAction(["resolve"], "<key>", "Shows the value of a setting and the layers that define it", arguments => { ResolveSetting(arguments); return true; }));
-        AddAction(new ShellAction(["set"], SetUsage, $"Sets a setting in {DefaultLayerName} or the given layer. Type auto (default) reads the value as JSON if possible, otherwise as text; str always as text", arguments => { SetSetting(arguments); return true; }));
+        AddAction(new ShellAction(["settings.list"], "[-d]", "Lists all settings with their values; -d also lists the layers that define them", arguments => { ListSettings(arguments); return true; }));
+        AddAction(new ShellAction(["settings.get"], "<key>", "Shows the value of a setting", arguments => { GetSetting(arguments); return true; }));
+        AddAction(new ShellAction(["settings.resolve"], "<key>", "Shows the value of a setting and the layers that define it", arguments => { ResolveSetting(arguments); return true; }));
+        AddAction(new ShellAction(["settings.set"], SetUsage, $"Sets a setting in {DefaultLayerName} or the given layer. Type auto (default) reads the value as JSON if possible, otherwise as text; str always as text", arguments => { SetSetting(arguments); return true; }));
     }
 
     /// <param name="stoppingToken">Ends the loop, eg. <see cref="Microsoft.Extensions.Hosting.IHostApplicationLifetime.ApplicationStopping"/></param>
@@ -73,7 +74,7 @@ public class InteractiveShell
     }
 
     /// <summary>
-    /// The layer <c>set</c> writes to unless another one is given, as settings changed at runtime are not meant to be kept
+    /// The layer <c>settings.set</c> writes to unless another one is given, as settings changed at runtime are not meant to be kept
     /// </summary>
     private const string DefaultLayerName = DefaultSettingLayerNames.HostRuntime;
 
@@ -113,9 +114,55 @@ public class InteractiveShell
         Console.WriteLine($"  OS       {RuntimeInformation.OSDescription}");
     }
 
+    private void ListSettings(string arguments)
+    {
+        bool detailed;
+        switch (arguments)
+        {
+            case "":
+                detailed = false;
+                break;
+            case "-d" or "--detailed":
+                detailed = true;
+                break;
+            default:
+                Console.WriteLine("  Usage: settings.list [-d]");
+                return;
+        }
+
+        List<string> keys = [];
+        _settings.FindReadableSettingsKeys(keys);
+        if (keys.Count == 0)
+        {
+            Console.WriteLine("  No settings are set");
+            return;
+        }
+        keys.Sort(StringComparer.Ordinal);
+        var values = keys.ToDictionary(key => key, key => _settings.TryGetSettingValueRaw(key, out var rawValue) ? ToJson(rawValue) : "(removed since)");
+        var keyWidth = keys.Max(key => key.Length);
+        if (!detailed)
+        {
+            foreach (var key in keys)
+                Console.WriteLine($"  {key.PadRight(keyWidth)}  {values[key]}");
+            return;
+        }
+
+        var keyLayers = _settings.GetSettingsLayerStack().FindReadableSettingsKeyLayers();
+        const string keyHeader = "Key";
+        const string valueHeader = "Value";
+        keyWidth = Math.Max(keyWidth, keyHeader.Length);
+        var valueWidth = Math.Max(values.Values.Max(value => value.Length), valueHeader.Length);
+        Console.WriteLine($"  {keyHeader.PadRight(keyWidth)}  {valueHeader.PadRight(valueWidth)}  Layers");
+        foreach (var key in keys)
+        {
+            var layerNames = keyLayers.TryGetValue(key, out var layers) ? string.Join(" < ", layers.Select(layer => layer.LayerName)) : "(removed since)";
+            Console.WriteLine($"  {key.PadRight(keyWidth)}  {values[key].PadRight(valueWidth)}  {layerNames}");
+        }
+    }
+
     private void GetSetting(string arguments)
     {
-        if (!TrySplitArguments(arguments, 1, "get <key>", out var parts))
+        if (!TrySplitArguments(arguments, 1, "settings.get <key>", out var parts))
             return;
         var key = parts[0];
         Console.WriteLine(_settings.TryGetSettingValueRaw(key, out var rawValue) ? $"  {key} = {ToJson(rawValue)}" : $"  {key} is not set");
@@ -123,7 +170,7 @@ public class InteractiveShell
 
     private void ResolveSetting(string arguments)
     {
-        if (!TrySplitArguments(arguments, 1, "resolve <key>", out var parts))
+        if (!TrySplitArguments(arguments, 1, "settings.resolve <key>", out var parts))
             return;
         var resolved = _settings.GetSettingsLayerStack().Resolve(parts[0]);
         if (!resolved.TryGetValueRaw(out var rawValue))
@@ -132,7 +179,7 @@ public class InteractiveShell
             return;
         }
         Console.WriteLine($"  {resolved.Key} = {ToJson(rawValue)}");
-        Console.WriteLine("  Defined by, lowest priority first:");
+        Console.WriteLine("  Layers:");
         var layerNameWidth = resolved.Layers.Max(entry => entry.Layer.LayerName.Length);
         foreach (var entry in resolved.Layers)
         {
@@ -145,7 +192,7 @@ public class InteractiveShell
 
     private void SetSetting(string arguments)
     {
-        const string usage = $"set {SetUsage}";
+        const string usage = $"settings.set {SetUsage}";
         var layerName = DefaultLayerName;
         Func<string, JsonNode?> parseValue = SettingsCliUtils.ParseValue;
         // Options come first, in any order; the first other word is the key
@@ -188,7 +235,7 @@ public class InteractiveShell
         stack.SetSettingValueRawOnLayer(layerName, key, rawValue);
         Console.WriteLine($"  Set {key} = {ToJson(rawValue)} in {layerName}");
         if (stack.Resolve(key).Layers[^1].Layer.LayerName != layerName)
-            Console.WriteLine($"  Note: a higher layer defines {key} as well and hides this value. See 'resolve {key}'.");
+            Console.WriteLine($"  Note: a higher layer defines {key} as well and hides this value. See 'settings.resolve {key}'.");
     }
 
     /// <summary>

@@ -14,6 +14,7 @@ public class SettingsLayerStackTests
         public string LayerName => inner.LayerName;
         public bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value) => inner.TryGetSettingValue(key, out value);
         public bool TryGetSettingValueRaw(string key, out JsonNode? rawValue) => inner.TryGetSettingValueRaw(key, out rawValue);
+        public void FindReadableSettingsKeys(ICollection<string> keys) => inner.FindReadableSettingsKeys(keys);
     }
 
     private static readonly string[] LayerNames =

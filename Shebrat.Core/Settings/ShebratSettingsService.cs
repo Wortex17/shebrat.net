@@ -28,6 +28,11 @@ public class ShebratSettingsService : IShebratSettingsService
         return GetSettingsLayerStack().TryGetSettingValueRaw(key, out rawValue);
     }
 
+    public void FindReadableSettingsKeys(ICollection<string> keys)
+    {
+        GetSettingsLayerStack().FindReadableSettingsKeys(keys);
+    }
+
     public SettingsLayerStack GetSettingsLayerStack()
     {
         return _settingsLayerStack;

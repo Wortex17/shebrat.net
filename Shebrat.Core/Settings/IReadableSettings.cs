@@ -20,4 +20,11 @@ public interface IReadableSettings
     /// </summary>
     /// <returns>True if the key is set.</returns>
     bool TryGetSettingValueRaw(string key, out JsonNode? rawValue);
+
+    /// <summary>
+    /// Adds the keys of all settings that are set to <paramref name="keys"/>.
+    /// Keys already in <paramref name="keys"/> are not added again.
+    /// </summary>
+    /// <remarks>The keys are a snapshot, in no particular order.</remarks>
+    void FindReadableSettingsKeys(ICollection<string> keys);
 }

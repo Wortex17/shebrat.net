@@ -34,6 +34,33 @@ public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettings
         return TryFind(key, out rawValue);
     }
 
+    public void FindReadableSettingsKeys(ICollection<string> keys)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        // Every layer skips the keys already added, so the result holds each key once
+        foreach (var layer in ReadableLayers)
+            layer.FindReadableSettingsKeys(keys);
+    }
+
+    /// <inheritdoc />
+    public Dictionary<string, List<IReadableSettingsLayer>> FindReadableSettingsKeyLayers()
+    {
+        var keyLayers = new Dictionary<string, List<IReadableSettingsLayer>>(StringComparer.Ordinal);
+        var layerKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var layer in ReadableLayers)
+        {
+            layerKeys.Clear();
+            layer.FindReadableSettingsKeys(layerKeys);
+            foreach (var key in layerKeys)
+            {
+                if (!keyLayers.TryGetValue(key, out var layers))
+                    keyLayers[key] = layers = [];
+                layers.Add(layer);
+            }
+        }
+        return keyLayers;
+    }
+
     public IResolvedSetting Resolve(string key)
     {
         return SettingsUtil.ResolveSettingInStack(key, ReadableLayers);
