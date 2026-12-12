@@ -17,7 +17,7 @@ public class ResolvedSetting(string key, IReadOnlyList<ResolvedSettingLayer> lay
             return false;
         }
         lock (_valueLock)
-            return SettingsUtil.TryConvertRawToTyped(resolvedValue, Key, Layers[^1].Layer.LayerName, out value);
+            return SettingsUtil.TryConvertRawToTyped(resolvedValue, Key, out value);
     }
 
     public bool TryGetValueRaw(out JsonNode? rawValue)

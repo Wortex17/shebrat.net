@@ -19,7 +19,7 @@ public class SettingsLayerStore : IWritableSettingsLayer
     {
         SettingsUtil.ValidateKey(key);
         _settingsRaw.TryGetValue(key, out var rawValue);
-        return SettingsUtil.TryConvertRawToTyped(rawValue, key, LayerName, out value);
+        return SettingsUtil.TryConvertRawToTyped(rawValue, key, out value);
     }
 
     public bool TryGetSettingValueRaw(string key, out JsonNode? rawValue)

@@ -23,46 +23,24 @@ public class SettingsLayerStack : IReadableSettings, ISettingsResolver
 
     public bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value)
     {
-        if (TryFind(key, out var rawValue, out var layer))
-            return SettingsUtil.TryConvertRawToTyped(rawValue, key, layer.LayerName, out value);
+        if (TryFind(key, out var rawValue))
+            return SettingsUtil.TryConvertRawToTyped(rawValue, key, out value);
         value = default;
         return false;
     }
 
     public bool TryGetSettingValueRaw(string key, out JsonNode? rawValue)
     {
-        return TryFind(key, out rawValue, out _);
+        return TryFind(key, out rawValue);
     }
 
     public IResolvedSetting Resolve(string key)
     {
-        SettingsUtil.ValidateKey(key);
-        List<ResolvedSettingLayer> trace = [];
-        JsonNode? resolvedValue = null;
-        foreach (var layer in Layers)
-        {
-            if (!layer.TryGetSettingValueRaw(key, out var rawValue))
-                continue;
-            // Redefine is the only instruction for now: the value replaces all lower ones, even if it is null
-            trace.Add(new ResolvedSettingLayer(layer, SettingLayerInstruction.Redefine));
-            resolvedValue = rawValue;
-        }
-        return new ResolvedSetting(key, trace.AsReadOnly(), resolvedValue);
+        return SettingsUtil.ResolveSettingInStack(key, Layers);
     }
     
-    private bool TryFind(string key, out JsonNode? rawValue, [NotNullWhen(true)] out IReadableSettingsLayer? layer)
+    private bool TryFind(string key, out JsonNode? rawValue)
     {
-        // Fast path, must give the same result as Resolve: while every layer redefines,
-        // the highest layer that has the key decides, even if its value is null
-        SettingsUtil.ValidateKey(key);
-        for (var index = Layers.Count - 1; index >= 0; index--)
-        {
-            layer = Layers[index];
-            if (layer.TryGetSettingValueRaw(key, out rawValue))
-                return true;
-        }
-        rawValue = null;
-        layer = null;
-        return false;
+        return SettingsUtil.TryResolveSettingValueInStack(key, Layers, out rawValue);
     }
 }

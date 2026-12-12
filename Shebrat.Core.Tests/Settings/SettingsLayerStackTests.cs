@@ -119,7 +119,6 @@ public class SettingsLayerStackTests
         _layers["ClientUser"].SetSettingValue("size", "large");
 
         var exception = Assert.Throws<InvalidOperationException>(() => _stack.TryGetSettingValue<int>("size", out _));
-        Assert.Contains("'ClientUser'", exception.Message);
         Assert.Contains("'size'", exception.Message);
     }
 

@@ -111,13 +111,12 @@ public class SettingsLayerStoreTests
     }
 
     [Fact]
-    public void TryGet_WithIncompatibleType_ThrowsWithKeyAndLayer()
+    public void TryGet_WithIncompatibleType_ThrowsWithKey()
     {
         _store.SetSettingValue("text", "not a number");
 
         var exception = Assert.Throws<InvalidOperationException>(() => _store.TryGetSettingValue<int>("text", out _));
         Assert.Contains("'text'", exception.Message);
-        Assert.Contains("'User'", exception.Message);
         Assert.Contains("\"not a number\"", exception.Message);
     }
 

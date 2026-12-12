@@ -173,7 +173,7 @@ public class SettingsResolveTests
     }
 
     [Fact]
-    public void IncompatibleValue_ThrowsNamingKeyAndWinningLayer()
+    public void IncompatibleValue_ThrowsNamingKey()
     {
         _layers["Default"].SetSettingValue("key", 1);
         _layers["ClientUser"].SetSettingValue("key", "text");
@@ -182,7 +182,6 @@ public class SettingsResolveTests
         var exception = Assert.Throws<InvalidOperationException>(() => resolved.TryGetValue<int>(out _));
 
         Assert.Contains("'key'", exception.Message);
-        Assert.Contains("'ClientUser'", exception.Message);
     }
 
     [Fact]

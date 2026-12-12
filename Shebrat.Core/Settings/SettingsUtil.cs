@@ -17,7 +17,7 @@ internal static class SettingsUtil
         return JsonSerializer.SerializeToNode(value, SerializerOptions);
     }
 
-    public static bool TryConvertRawToTyped<T>(JsonNode? rawValue, string key, string layerName, [MaybeNullWhen(false)] out T value)
+    public static bool TryConvertRawToTyped<T>(JsonNode? rawValue, string key, [MaybeNullWhen(false)] out T value)
     {
         value = default;
         if (rawValue is null)
@@ -29,9 +29,47 @@ internal static class SettingsUtil
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
             throw new InvalidOperationException(
-                $"The setting '{key}' of layer '{layerName}' cannot be read as {typeof(T).Name}: {rawValue.ToJsonString()}", exception);
+                $"The setting '{key}' cannot be read as {typeof(T).Name}: {rawValue.ToJsonString()}", exception);
         }
         return value is not null;
+    }
+
+    public static IResolvedSetting ResolveSettingInStack(string key, IEnumerable<IReadableSettingsLayer> layers)
+    {
+        ValidateKey(key);
+        List<ResolvedSettingLayer> trace = [];
+        JsonNode? resolvedValue = null;
+        foreach (var layer in layers)
+        {
+            if (!layer.TryGetSettingValueRaw(key, out var rawValue))
+                continue;
+            // Redefine is the only instruction for now: the value replaces all lower ones, even if it is null
+            trace.Add(new ResolvedSettingLayer(layer, SettingLayerInstruction.Redefine));
+            resolvedValue = rawValue;
+        }
+        return new ResolvedSetting(key, trace.AsReadOnly(), resolvedValue);
+    }
+    
+    /// <summary>
+    /// Fast path resolve for a queried setting
+    /// </summary>
+    /// <param name="key"></param>
+    /// <param name="layers"></param>
+    /// <returns>The final value of a setting</returns>
+    public static bool TryResolveSettingValueInStack(string key, IReadOnlyList<IReadableSettingsLayer> layers, out JsonNode? rawValue)
+    {
+        // Fast path, gives the same result as Resolve:
+        // while every layer only redefines with,
+        // the highest layer that has the key decides, even if its value is null
+        ValidateKey(key);
+        for (var index = layers.Count - 1; index >= 0; index--)
+        {
+            var layer = layers[index];
+            if (layer.TryGetSettingValueRaw(key, out rawValue))
+                return true;
+        }
+        rawValue = null;
+        return false;
     }
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
