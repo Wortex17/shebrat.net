@@ -317,20 +317,20 @@ public class SettingsCliUtilsTests
     }
 
     [Fact]
-    public void DefaultSetup_FillsHostRuntimeLayer()
+    public void DefaultSetup_FillsHostLaunchLayer()
     {
         var stack = DefaultSettingLayerSetup.CreateStack(["--setting:a=1", "--setting-str:b=2", "unrelated"], out var errors);
 
         Assert.Empty(errors);
-        Assert.True(stack.TryGetWritableLayer(DefaultSettingLayerNames.HostRuntime, out var hostRuntime));
-        Assert.Equal(1, hostRuntime.GetOrDefaultSettingValue("a", 0));
-        Assert.Equal("2", hostRuntime.GetOrDefaultSettingValue("b", ""));
-        foreach (var layer in stack.ReadableLayers.Where(layer => layer.LayerName != DefaultSettingLayerNames.HostRuntime))
+        Assert.True(stack.TryGetWritableLayer(DefaultSettingLayerNames.HostLaunch, out var hostLaunch));
+        Assert.Equal(1, hostLaunch.GetOrDefaultSettingValue("a", 0));
+        Assert.Equal("2", hostLaunch.GetOrDefaultSettingValue("b", ""));
+        foreach (var layer in stack.ReadableLayers.Where(layer => layer.LayerName != DefaultSettingLayerNames.HostLaunch))
             Assert.False(layer.TryGetSettingValueRaw("a", out _), layer.LayerName);
     }
 
     [Fact]
-    public void DefaultSetup_HostRuntimeOverridesLowerLayers()
+    public void DefaultSetup_HostLaunchOverridesLowerLayers()
     {
         var stack = DefaultSettingLayerSetup.CreateStack(["--setting:key=null", "--setting-str:text=cli"], out _);
         stack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostDefault, "key", 1);
@@ -338,6 +338,22 @@ public class SettingsCliUtilsTests
 
         Assert.False(stack.TryGetSettingValue<int>("key", out _));
         Assert.Equal("cli", stack.GetOrDefaultSettingValue("text", ""));
+    }
+
+    [Fact]
+    public void DefaultSetup_HostRuntimeOverridesHostLaunch()
+    {
+        var stack = DefaultSettingLayerSetup.CreateStack(["--setting:key=1"], out _);
+
+        stack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostRuntime, "key", 2);
+
+        Assert.Equal(2, stack.GetOrDefaultSettingValue("key", 0));
+        Assert.Equal([DefaultSettingLayerNames.HostLaunch, DefaultSettingLayerNames.HostRuntime],
+            stack.Resolve("key").Layers.Select(entry => entry.Layer.LayerName));
+
+        stack.RemoveSettingValueOnLayer(DefaultSettingLayerNames.HostRuntime, "key");
+
+        Assert.Equal(1, stack.GetOrDefaultSettingValue("key", 0));
     }
 
     [Fact]
