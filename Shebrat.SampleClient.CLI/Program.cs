@@ -1,6 +1,7 @@
 ﻿using Shebrat.Core.Hosting;
 using Shebrat.Core.Logging;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Shebrat.SampleClient.CLI;
 using Shebrat.Core.Settings;
@@ -20,13 +21,10 @@ LogUtils.LogHostProcessStart(logger, typeof(Program).Assembly, args);
 
 await host.StartAsync();
 var appSettings = host.Services.GetRequiredService<IShebratSettingsService>();
-var appSettingsStack = appSettings.GetSettingsLayerStack();
-appSettingsStack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostDefault, "xx.sample", "dw9djh9");
-if (appSettings.TryGetSettingValue<string>("xx.sample", out var value))
-{
-    Console.WriteLine($"xx.sample i: {value}");
-}
-Console.WriteLine($"{hostName} is not implemented yet.");
+if (InteractiveShell.IsRequested(args))
+    await new InteractiveShell(typeof(Program).Assembly).RunAsync(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+else
+    Console.WriteLine($"{hostName} is not implemented yet. Run it with {InteractiveShell.LongOption} or {InteractiveShell.ShortOption} for the interactive mode.");
 await host.StopAsync();
 
 logger.LogInformation("Exiting with code {ExitCode}", 0);

@@ -24,8 +24,10 @@ public static class LogUtils
         logger.LogDebug("Command line arguments: {Arguments}", args);
     }
 
+    /// <summary>
     /// The informational version, eg. <c>1.0.0+abc123</c>, or the assembly version if there is none
-    private static string GetVersion(Assembly assembly)
+    /// </summary>
+    public static string GetVersion(Assembly assembly)
     {
         return assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                ?? assembly.GetName().Version?.ToString()
