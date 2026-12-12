@@ -31,7 +31,7 @@ public class InteractiveShell
         AddAction(new ShellAction(["settings.list"], "[-d]", "Lists all settings with their values; -d also lists the layers that define them", arguments => { ListSettings(arguments); return true; }));
         AddAction(new ShellAction(["settings.get"], "<key>", "Shows the value of a setting", arguments => { GetSetting(arguments); return true; }));
         AddAction(new ShellAction(["settings.resolve"], "<key>", "Shows the value of a setting and the layers that define it", arguments => { ResolveSetting(arguments); return true; }));
-        AddAction(new ShellAction(["settings.set"], SetUsage, $"Sets a setting in {DefaultLayerName} or the given layer. Type auto (default) reads the value as JSON if possible, otherwise as text; str always as text", arguments => { SetSetting(arguments); return true; }));
+        AddAction(new ShellAction(["settings.set"], SettingSetUsage, $"Sets a setting in {DefaultSettingLayerName} or the given layer. Type auto (default) reads the value as JSON if possible, otherwise as text; str always as text", arguments => { SetSetting(arguments); return true; }));
     }
 
     /// <param name="stoppingToken">Ends the loop, eg. <see cref="Microsoft.Extensions.Hosting.IHostApplicationLifetime.ApplicationStopping"/></param>
@@ -76,9 +76,9 @@ public class InteractiveShell
     /// <summary>
     /// The layer <c>settings.set</c> writes to unless another one is given, as settings changed at runtime are not meant to be kept
     /// </summary>
-    private const string DefaultLayerName = DefaultSettingLayerNames.HostRuntime;
+    private const string DefaultSettingLayerName = DefaultSettingLayerNames.HostRuntime;
 
-    private const string SetUsage = "[-l <layer>] [-t auto|str] <key> <value>";
+    private const string SettingSetUsage = "[-l <layer>] [-t auto|str] <key> <value>";
 
     private const StringSplitOptions SplitOptions = StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries;
 
@@ -192,8 +192,8 @@ public class InteractiveShell
 
     private void SetSetting(string arguments)
     {
-        const string usage = $"settings.set {SetUsage}";
-        var layerName = DefaultLayerName;
+        const string usage = $"settings.set {SettingSetUsage}";
+        var layerName = DefaultSettingLayerName;
         Func<string, JsonNode?> parseValue = SettingsCliUtils.ParseValue;
         // Options come first, in any order; the first other word is the key
         while (true)

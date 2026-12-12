@@ -22,8 +22,13 @@ public static class DefaultSettingLayerNames
     /// </summary>
     public const string HostUser = "HostUser";
     /// <summary>
-    /// The settings of the host runtime, usually read-only and not persisted.
+    /// The settings of the host runtime launch, usually read-only and not persisted.
     /// Typical target for CLI and ENV driven overrides
+    /// </summary>
+    public const string HostLaunch = "HostLaunch";
+    /// <summary>
+    /// The settings of the host runtime, usually read-only and not persisted.
+    /// Typical target for runtime driven overrides
     /// </summary>
     public const string HostRuntime = "HostRuntime";
 }

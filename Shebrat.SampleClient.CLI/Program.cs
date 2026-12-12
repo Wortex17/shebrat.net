@@ -5,7 +5,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Shebrat.SampleClient.CLI;
 using Shebrat.Core.Settings;
-using Shebrat.Core.Settings.Defaults;
 using Shebrat.LP;
 
 const string hostName = "Shebrat.SampleClient.CLI";
