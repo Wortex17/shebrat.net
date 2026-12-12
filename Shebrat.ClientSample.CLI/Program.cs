@@ -3,20 +3,22 @@ using Shebrat.Core.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Shebrat.ClientSample.CLI;
+using Shebrat.Core.Settings;
 using Shebrat.LP;
 
 const string hostName = "Shebrat.ClientSample.CLI";
 const string hostProgramName = $"{hostName}.Program";
 
-var settings = new ShebratHostSettings(
+var buildSettings = new ShebratHostSettings(
     new Dictionary<string, string?> { ["LogLevel:Default"] = nameof(LogLevel.Debug) });
-using var host = ShebratLaunchpad.CreateCommonBuilder(args, settings)
+using var host = ShebratLaunchpad.CreateCommonBuilder(args, buildSettings)
     .AddHostModule<HelloWorldModule>()
     .Build();
 var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(hostProgramName);
 LogUtils.LogHostProcessStart(logger, typeof(Program).Assembly, args);
 
 await host.StartAsync();
+var appSettings = host.Services.GetRequiredService<IShebratSettingsService>();
 Console.WriteLine($"{hostName} is not implemented yet.");
 await host.StopAsync();
 

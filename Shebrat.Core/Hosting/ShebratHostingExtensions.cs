@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Shebrat.Core.Sessions;
+using Shebrat.Core.Settings;
 
 namespace Shebrat.Core.Hosting;
 
@@ -88,8 +89,9 @@ public static class ShebratHostingExtensions
         return builder;
     }
     
-    public static IHostApplicationBuilder AddShebratCommonSetup(this IHostApplicationBuilder builder, out IShebratHostModuleSet moduleSet)
+    public static IHostApplicationBuilder AddShebratCommonSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args, out IShebratHostModuleSet moduleSet)
     {
+        builder.AddShebratSettingsSetup(args);
         builder.AddShebratSessionSetup();
         builder.AddShebratHostModuleSetup(out moduleSet);
         builder.Services.TryAddSingleton<IFileSystem>(_ => new FileSystem());
