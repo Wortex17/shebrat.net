@@ -19,6 +19,11 @@ LogUtils.LogHostProcessStart(logger, typeof(Program).Assembly, args);
 
 await host.StartAsync();
 var appSettings = host.Services.GetRequiredService<IShebratSettingsService>();
+var appSettingsStack = appSettings.GetSettingsLayerStack();
+if (appSettings.TryGetSettingValue<string>("xx.sample", out var value))
+{
+    Console.WriteLine($"xx.sample i: {value}");
+}
 Console.WriteLine($"{hostName} is not implemented yet.");
 await host.StopAsync();
 

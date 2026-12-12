@@ -1,4 +1,6 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Shebrat.Core.Settings;
@@ -16,5 +18,20 @@ public class ShebratSettingsService : IShebratSettingsService
         logger.LogInformation("Shebrat settings setup complete");
     }
     
-    private SettingsLayerStack _settingsLayerStack;
+    public bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value)
+    {
+        return GetSettingsLayerStack().TryGetSettingValue(key, out value);
+    }
+
+    public bool TryGetSettingValueRaw(string key, out JsonNode? rawValue)
+    {
+        return GetSettingsLayerStack().TryGetSettingValueRaw(key, out rawValue);
+    }
+
+    public SettingsLayerStack GetSettingsLayerStack()
+    {
+        return _settingsLayerStack;
+    }
+
+    private readonly SettingsLayerStack _settingsLayerStack;
 }
