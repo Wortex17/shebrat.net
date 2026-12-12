@@ -2,5 +2,5 @@
 
 public interface IShebratSettingsService : IReadableSettings
 {
-    public SettingsLayerStack GetSettingsLayerStack();
+    SettingsLayerStack GetSettingsLayerStack();
 }

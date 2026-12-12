@@ -6,19 +6,19 @@ namespace Shebrat.Core.Settings;
 /// <summary>
 /// Resolves settings through multiple layers.
 /// </summary>
-public class SettingsLayerStack : IReadableSettings, ISettingsResolver
+public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettingsLayerStack, ISettingsResolver
 {
-    /// <summary>
-    /// The layers by priority, lowest first, eg. <c>Default</c> to <c>HostOverrides</c>
-    /// </summary>
-    public IReadOnlyList<IReadableSettingsLayer> Layers { get; }
+    public IReadOnlyList<IReadableSettingsLayer> ReadableLayers { get; }
+    public IReadOnlyList<IWritableSettingsLayer> WritableLayers { get; }
 
     public SettingsLayerStack(IEnumerable<IReadableSettingsLayer> layers)
     {
-        Layers = [.. layers];
-        var duplicateNames = Layers.GroupBy(layer => layer.LayerName).Where(group => group.Count() > 1).Select(group => group.Key).ToList();
+        ReadableLayers = [.. layers];
+        var duplicateNames = ReadableLayers.GroupBy(layer => layer.LayerName).Where(group => group.Count() > 1).Select(group => group.Key).ToList();
         if (duplicateNames.Count > 0)
             throw new ArgumentException($"Layer names must be unique: {string.Join(", ", duplicateNames)}", nameof(layers));
+        
+        WritableLayers = [.. ReadableLayers.OfType<IWritableSettingsLayer>()];
     }
 
     public bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value)
@@ -36,11 +36,44 @@ public class SettingsLayerStack : IReadableSettings, ISettingsResolver
 
     public IResolvedSetting Resolve(string key)
     {
-        return SettingsUtil.ResolveSettingInStack(key, Layers);
+        return SettingsUtil.ResolveSettingInStack(key, ReadableLayers);
     }
     
+    /// <inheritdoc />
+    public void SetSettingValueOnLayer<T>(string layerName, string key, T value)
+    {
+        GetRequiredWritableLayer(layerName).SetSettingValue(key, value);
+    }
+
+    /// <inheritdoc />
+    public void SetSettingValueRawOnLayer(string layerName, string key, JsonNode? rawValue)
+    {
+        GetRequiredWritableLayer(layerName).SetSettingValueRaw(key, rawValue);
+    }
+
+    /// <inheritdoc />
+    public bool RemoveSettingValueOnLayer(string layerName, string key)
+    {
+        return GetRequiredWritableLayer(layerName).RemoveSettingValue(key);
+    }
+
+    /// <inheritdoc />
+    public bool TryGetWritableLayer(string layerName, [NotNullWhen(true)] out IWritableSettingsLayer? layer)
+    {
+        ArgumentNullException.ThrowIfNull(layerName);
+        layer = WritableLayers.FirstOrDefault(writableLayer => writableLayer.LayerName == layerName);
+        return layer is not null;
+    }
+
     private bool TryFind(string key, out JsonNode? rawValue)
     {
-        return SettingsUtil.TryResolveSettingValueInStack(key, Layers, out rawValue);
+        return SettingsUtil.TryResolveSettingValueInStack(key, ReadableLayers, out rawValue);
+    }
+
+    private IWritableSettingsLayer GetRequiredWritableLayer(string layerName)
+    {
+        if (TryGetWritableLayer(layerName, out var layer))
+            return layer;
+        throw new ArgumentException($"There is no writable settings layer named '{layerName}'", nameof(layerName));
     }
 }

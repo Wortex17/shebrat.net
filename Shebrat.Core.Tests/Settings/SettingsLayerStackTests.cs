@@ -30,7 +30,7 @@ public class SettingsLayerStackTests
     [Fact]
     public void Layers_KeepOrder()
     {
-        Assert.Equal(LayerNames, _stack.Layers.Select(layer => layer.LayerName));
+        Assert.Equal(LayerNames, _stack.ReadableLayers.Select(layer => layer.LayerName));
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class SettingsLayerStackTests
     {
         var stack = new SettingsLayerStack([]);
 
-        Assert.Empty(stack.Layers);
+        Assert.Empty(stack.ReadableLayers);
         Assert.False(stack.TryGetSettingValue<int>("key", out _));
         Assert.False(stack.TryGetSettingValueRaw("key", out _));
     }
@@ -170,7 +170,7 @@ public class SettingsLayerStackTests
 
         layers.Add(new SettingsLayerStore("B"));
 
-        Assert.Single(stack.Layers);
+        Assert.Single(stack.ReadableLayers);
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public class SettingsLayerStackTests
     {
         var stack = new SettingsLayerStack([new SettingsLayerStore("User"), new SettingsLayerStore("user")]);
 
-        Assert.Equal(2, stack.Layers.Count);
+        Assert.Equal(2, stack.ReadableLayers.Count);
     }
 
     [Fact]

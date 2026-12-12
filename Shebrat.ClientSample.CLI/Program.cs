@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Shebrat.ClientSample.CLI;
 using Shebrat.Core.Settings;
+using Shebrat.Core.Settings.Defaults;
 using Shebrat.LP;
 
 const string hostName = "Shebrat.ClientSample.CLI";
@@ -20,6 +21,7 @@ LogUtils.LogHostProcessStart(logger, typeof(Program).Assembly, args);
 await host.StartAsync();
 var appSettings = host.Services.GetRequiredService<IShebratSettingsService>();
 var appSettingsStack = appSettings.GetSettingsLayerStack();
+appSettingsStack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostDefault, "xx.sample", "dw9djh9");
 if (appSettings.TryGetSettingValue<string>("xx.sample", out var value))
 {
     Console.WriteLine($"xx.sample i: {value}");
