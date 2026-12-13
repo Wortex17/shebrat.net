@@ -52,7 +52,7 @@ public class SessionTests
             .AddSingleton<IFileSystem>(_fileSystem)
             .AddSingleton<TimeProvider>(_timeProvider)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
-            .AddShebratSessionSetup(settings)
+            .AddShebratSessionSetup([], settings)
             .BuildServiceProvider();
     }
 
@@ -309,7 +309,7 @@ public class SessionTests
             .AddSingleton<IFileSystem>(_fileSystem)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
             .AddShebratSettingsSetup([], settings)
-            .AddShebratSessionSetup(settings)
+            .AddShebratSessionSetup([], settings)
             .BuildServiceProvider();
         var locator = services.GetRequiredService<ISettingsPersistenceLocatorService>();
         var session = services.GetRequiredService<IShebratSessionManager>().HostRuntimeSession;

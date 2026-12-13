@@ -86,7 +86,7 @@ public class SettingsPersistenceTests
         using var services = new ServiceCollection()
             .AddSingleton<IFileSystem>(_fileSystem)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = hostName })
-            .AddShebratSessionSetup(engineName is null ? null : new ShebratHostSettings(engineName))
+            .AddShebratSessionSetup([], engineName is null ? null : new ShebratHostSettings(engineName))
             .BuildServiceProvider();
         return new CoreHostRuntimeSessionFactory().CreateHostRuntimeSession(services);
     }
@@ -109,7 +109,7 @@ public class SettingsPersistenceTests
             .AddSingleton<IFileSystem>(_fileSystem)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
             .AddShebratSettingsSetup([], new ShebratHostSettings(EngineName: EngineName))
-            .AddShebratSessionSetup(new ShebratHostSettings(EngineName: EngineName))
+            .AddShebratSessionSetup([], new ShebratHostSettings(EngineName: EngineName))
             .BuildServiceProvider();
     }
 

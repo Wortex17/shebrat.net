@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Shebrat.Core.Sessions;
 using Shebrat.Core.Settings;
 
@@ -81,18 +82,24 @@ public static class ShebratHostingExtensions
         return builder;
     }
     
-    /// <param name="settings">Names the Engine, see <see cref="ShebratHostSettings.EngineName"/>. Without them, the sessions only live in memory.</param>
-    public static IHostApplicationBuilder AddShebratSessionSetup(this IHostApplicationBuilder builder, ShebratHostSettings? settings = null)
+    /// <param name="args">May choose the Profile, see <see cref="LaunchProfileSelectorService"/></param>
+    /// <param name="settings">Names the Engine, see <see cref="ShebratHostSettings.EngineName"/>, and the environment variable that may choose the Profile.
+    /// Without them, the sessions only live in memory.</param>
+    public static IHostApplicationBuilder AddShebratSessionSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args, ShebratHostSettings? settings = null)
     {
-        builder.Services.AddShebratSessionSetup(settings);
+        builder.Services.AddShebratSessionSetup(args, settings);
         return builder;
     }
 
-    /// <inheritdoc cref="AddShebratSessionSetup(IHostApplicationBuilder, ShebratHostSettings?)"/>
-    public static IServiceCollection AddShebratSessionSetup(this IServiceCollection services, ShebratHostSettings? settings = null)
+    /// <inheritdoc cref="AddShebratSessionSetup(IHostApplicationBuilder, IReadOnlyList{string}, ShebratHostSettings?)"/>
+    public static IServiceCollection AddShebratSessionSetup(this IServiceCollection services, IReadOnlyList<string> args, ShebratHostSettings? settings = null)
     {
         var engineName = settings?.EngineName;
         services.TryAddSingleton<IFileSystem>(_ => new FileSystem());
+        services.TryAddSingleton<IProfileSelectorService>(serviceProvider => new LaunchProfileSelectorService(
+            serviceProvider.GetRequiredService<IFileSystem>(),
+            serviceProvider.GetService<ILogger<LaunchProfileSelectorService>>() ?? NullLogger<LaunchProfileSelectorService>.Instance, args,
+            settings?.ProfileEnvironmentVariable));
         services.TryAddSingleton<IProfileDataLocationProviderService>(serviceProvider => new ProfileDataLocationProviderService(
             serviceProvider.GetRequiredService<IFileSystem>(), serviceProvider.GetRequiredService<IHostEnvironment>(), engineName));
         services.TryAddSingleton<IProfileLockService>(serviceProvider => new ProfileLockService(
@@ -128,7 +135,7 @@ public static class ShebratHostingExtensions
     public static IHostApplicationBuilder AddShebratCommonSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args, ShebratHostSettings settings, out IShebratHostModuleSet moduleSet)
     {
         builder.AddShebratSettingsSetup(args, settings);
-        builder.AddShebratSessionSetup(settings);
+        builder.AddShebratSessionSetup(args, settings);
         builder.AddShebratHostModuleSetup(out moduleSet);
         builder.Services.TryAddSingleton<IFileSystem>(_ => new FileSystem());
         return builder;

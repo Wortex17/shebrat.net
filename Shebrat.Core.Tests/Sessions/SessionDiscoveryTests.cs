@@ -25,7 +25,7 @@ public class SessionDiscoveryTests
             .AddLogging()
             .AddSingleton<IFileSystem>(_fileSystem)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
-            .AddShebratSessionSetup(new ShebratHostSettings(EngineName))
+            .AddShebratSessionSetup([], new ShebratHostSettings(EngineName))
             .BuildServiceProvider();
     }
 

@@ -172,7 +172,7 @@ public sealed class ProfileLockTests : IDisposable
             .AddSingleton<IFileSystem>(_diskFileSystem)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
             .AddSingleton<IProfileDataLocationProviderService>(new FolderLocationProvider(_diskFileSystem, _rootPath))
-            .AddShebratSessionSetup(new ShebratHostSettings(EngineName))
+            .AddShebratSessionSetup([], new ShebratHostSettings(EngineName))
             .BuildServiceProvider();
     }
 
@@ -186,7 +186,7 @@ public sealed class ProfileLockTests : IDisposable
             .AddSingleton<IFileSystem>(_fileSystem)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
             .AddSingleton<IProfileLockService>(_lockService)
-            .AddShebratSessionSetup(new ShebratHostSettings(EngineName))
+            .AddShebratSessionSetup([], new ShebratHostSettings(EngineName))
             .BuildServiceProvider();
     }
 
