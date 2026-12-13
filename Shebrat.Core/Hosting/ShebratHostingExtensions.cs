@@ -82,7 +82,8 @@ public static class ShebratHostingExtensions
         return builder;
     }
     
-    /// <param name="args">May choose the Profile, see <see cref="LaunchProfileSelectorService"/></param>
+    /// <param name="args">May choose the Profile, see <see cref="LaunchProfileSelectorService"/>, and turn off the cleanup of temporary Profiles,
+    /// see <see cref="LaunchProfileCleanupService"/></param>
     /// <param name="settings">Names the Engine, see <see cref="ShebratHostSettings.EngineName"/>, and the environment variable that may choose the Profile.
     /// Without them, the sessions only live in memory.</param>
     public static IHostApplicationBuilder AddShebratSessionSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args, ShebratHostSettings? settings = null)
@@ -105,6 +106,10 @@ public static class ShebratHostingExtensions
             serviceProvider.GetRequiredService<IFileSystem>(), serviceProvider.GetRequiredService<IHostEnvironment>(), engineName));
         services.TryAddSingleton<IProfileLockService>(serviceProvider => new ProfileLockService(
             serviceProvider.GetRequiredService<IFileSystem>(), serviceProvider.GetRequiredService<IProfileDataLocationProviderService>()));
+        services.TryAddSingleton<IProfileCleanupService>(serviceProvider => new LaunchProfileCleanupService(
+            serviceProvider.GetRequiredService<IFileSystem>(),
+            serviceProvider.GetService<ILogger<LaunchProfileCleanupService>>() ?? NullLogger<LaunchProfileCleanupService>.Instance,
+            serviceProvider.GetService<IProfileDataLocationProviderService>(), args));
         services.TryAddSingleton<IHostRuntimeSessionFactory, CoreHostRuntimeSessionFactory>();
         services.TryAddSingleton<IShebratSessionManager, ShebratSessionManager>();
         services.AddHostedService(provider => provider.GetRequiredService<IShebratSessionManager>());

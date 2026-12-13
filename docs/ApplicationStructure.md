@@ -113,6 +113,8 @@ Names starting with `:` are selectors instead of names:
   It stays right even where the default differs or `:auto` chooses otherwise.
 * `:temp` chooses a new temporary Profile, named `.temp-` and a random part, eg. `.temp-3f9a2c1d`.
   It is never recorded as the last Profile, so `:last` keeps choosing the Profile the Host ran in before.
+  On start, a Host removes the temporary Profiles that no HostRuntimeSession runs in, ie. that are not locked.
+  The command line option `--clean-profiles=<1|0|true|false>` turns this on or off; it is on by default.
 * `:auto` chooses as if no Profile was given, eg. `--profile :auto` leaves the choice to the environment variable or the default.
 
 The chosen Profile is logged, and CLI Hosts should print it, so scripts running them can tell which Profile was used.

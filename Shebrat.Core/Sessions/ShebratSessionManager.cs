@@ -6,7 +6,7 @@ namespace Shebrat.Core.Sessions;
 
 /// <summary>
 /// Creates the sessions and stores the persistable ones when the host starts and stops, and finds the stored sessions of all Profiles.
-/// On start, it records the Profile as the last one of the Host, unless it is temporary.
+/// On start, it records the Profile as the last one of the Host, unless it is temporary, and removes the temporary Profiles no one runs in.
 /// The Profile stays locked until the host stops or the manager is disposed.
 /// </summary>
 public class ShebratSessionManager : IShebratSessionManager, IDisposable
@@ -21,6 +21,8 @@ public class ShebratSessionManager : IShebratSessionManager, IDisposable
         // Optional; without them, no sessions are stored to find, and no Profile is found locked
         _locationProvider = services.GetService<IProfileDataLocationProviderService>();
         _profileLockService = services.GetService<IProfileLockService>();
+        // Optional; without it, no Profiles are removed
+        _profileCleanupService = services.GetService<IProfileCleanupService>();
         // Settings and modules need the sessions before the hosted services start, so they are created when first asked for
         // A Profile that is locked keeps the Host from running at all; the failure is kept, so every later access throws it again
         _hostRuntimeSession = new Lazy<IHostRuntimeSession>(() =>
@@ -62,6 +64,8 @@ public class ShebratSessionManager : IShebratSessionManager, IDisposable
         session.HostSession.MarkStarted(startedAt);
         await SaveSessionsAsync(cancellationToken);
         await SaveLastProfileAsync(cancellationToken);
+        // The Profile of this run is locked by now, so it is kept even if it is temporary
+        _profileCleanupService?.CleanUpTemporaryProfiles();
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
@@ -177,5 +181,6 @@ public class ShebratSessionManager : IShebratSessionManager, IDisposable
     private readonly IFileSystem _fileSystem;
     private readonly IProfileDataLocationProviderService? _locationProvider;
     private readonly IProfileLockService? _profileLockService;
+    private readonly IProfileCleanupService? _profileCleanupService;
     private readonly Lazy<IHostRuntimeSession> _hostRuntimeSession;
 }
