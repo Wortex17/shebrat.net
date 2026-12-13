@@ -1,0 +1,472 @@
+﻿using System.Diagnostics.CodeAnalysis;
+using System.IO.Abstractions;
+using System.IO.Abstractions.TestingHelpers;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
+using Shebrat.Core.Settings;
+using Shebrat.Core.Settings.Defaults;
+using Shebrat.Core.Settings.Persistence;
+
+namespace Shebrat.Core.Tests.Settings;
+
+public class SettingsPersistenceTests
+{
+    private sealed class ReadOnlyLayer(SettingsLayerStore inner) : IReadableSettingsLayer
+    {
+        public string LayerName => inner.LayerName;
+        public bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value) => inner.TryGetSettingValue(key, out value);
+        public bool TryGetSettingValueRaw(string key, out JsonNode? rawValue) => inner.TryGetSettingValueRaw(key, out rawValue);
+        public void FindReadableSettingsKeys(ICollection<string> keys) => inner.FindReadableSettingsKeys(keys);
+    }
+
+    private sealed class FailingSavePersistor : ISettingsPersistor
+    {
+        public IReadOnlyDictionary<string, JsonNode?> Load() => new Dictionary<string, JsonNode?>();
+        public Task SaveAsync(IReadOnlyDictionary<string, JsonNode?> settings, CancellationToken cancellationToken = default) => Task.FromException(new IOException("Disk full"));
+    }
+
+    private const string HostName = "TestHost";
+
+    private readonly MockFileSystem _fileSystem = new();
+
+    private string GetPath(string fileName)
+    {
+        return _fileSystem.Path.Combine(_fileSystem.Path.GetTempPath(), "settings-tests", fileName);
+    }
+
+    private JsonFileSettingsPersistor CreatePersistor(string fileName = "layer.json")
+    {
+        return new JsonFileSettingsPersistor(_fileSystem, GetPath(fileName));
+    }
+
+    private void WriteFile(string fileName, string content)
+    {
+        var path = GetPath(fileName);
+        _fileSystem.Directory.CreateDirectory(_fileSystem.Path.GetDirectoryName(path)!);
+        _fileSystem.File.WriteAllText(path, content);
+    }
+
+    private string ReadFile(string fileName)
+    {
+        return _fileSystem.File.ReadAllText(GetPath(fileName));
+    }
+
+    private SettingsPersistenceLocatorService CreateLocator(string hostName = HostName)
+    {
+        return new SettingsPersistenceLocatorService(_fileSystem, new HostingEnvironment { ApplicationName = hostName });
+    }
+
+    private static string ExpectedPath(Environment.SpecialFolder folder, params string[] parts)
+    {
+        return Path.Combine([Environment.GetFolderPath(folder), "shebrat", .. parts, "settings.json"]);
+    }
+
+    [Fact]
+    public void Persistor_LoadsMissingFileAsNoSettings()
+    {
+        Assert.Empty(CreatePersistor().Load());
+    }
+
+    [Fact]
+    public void Persistor_FilePath_IsFull()
+    {
+        Assert.True(_fileSystem.Path.IsPathFullyQualified(new JsonFileSettingsPersistor(_fileSystem, "relative.json").FilePath));
+    }
+
+    [Fact]
+    public async Task Persistor_SaveThenLoad_KeepsValues()
+    {
+        var persistor = CreatePersistor();
+        var settings = new Dictionary<string, JsonNode?>
+        {
+            ["number"] = 1.5,
+            ["text"] = "hello",
+            ["nothing"] = null,
+            ["object"] = new JsonObject { ["list"] = new JsonArray(1, "two") },
+        };
+
+        await persistor.SaveAsync(settings, TestContext.Current.CancellationToken);
+        var loaded = CreatePersistor().Load();
+
+        Assert.Equal(settings.Keys.Order(), loaded.Keys.Order());
+        foreach (var (key, rawValue) in settings)
+            Assert.True(JsonNode.DeepEquals(rawValue, loaded[key]), key);
+    }
+
+    [Fact]
+    public async Task Persistor_Save_CreatesDirectory()
+    {
+        Assert.False(_fileSystem.Directory.Exists(_fileSystem.Path.GetDirectoryName(GetPath("layer.json"))));
+
+        await CreatePersistor().SaveAsync(new Dictionary<string, JsonNode?> { ["key"] = 1 }, TestContext.Current.CancellationToken);
+
+        Assert.True(_fileSystem.File.Exists(GetPath("layer.json")));
+    }
+
+    [Fact]
+    public async Task Persistor_Save_WritesSortedReadableJson()
+    {
+        await CreatePersistor().SaveAsync(new Dictionary<string, JsonNode?> { ["b"] = "<ä & ö>", ["a"] = 1 }, TestContext.Current.CancellationToken);
+
+        var json = ReadFile("layer.json");
+
+        Assert.True(json.IndexOf("\"a\"", StringComparison.Ordinal) < json.IndexOf("\"b\"", StringComparison.Ordinal));
+        Assert.Contains("\"<ä & ö>\"", json);
+        Assert.Contains("\n", json);
+    }
+
+    [Fact]
+    public async Task Persistor_Save_ReplacesStoredSettings()
+    {
+        var persistor = CreatePersistor();
+        await persistor.SaveAsync(new Dictionary<string, JsonNode?> { ["old"] = 1, ["kept"] = 1 }, TestContext.Current.CancellationToken);
+
+        await persistor.SaveAsync(new Dictionary<string, JsonNode?> { ["kept"] = 2 }, TestContext.Current.CancellationToken);
+
+        var loaded = persistor.Load();
+        Assert.Equal(["kept"], loaded.Keys);
+        Assert.Equal(2, loaded["kept"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Persistor_Save_LeavesNoTemporaryFiles()
+    {
+        var persistor = CreatePersistor();
+
+        await persistor.SaveAsync(new Dictionary<string, JsonNode?> { ["key"] = 1 }, TestContext.Current.CancellationToken);
+        await persistor.SaveAsync(new Dictionary<string, JsonNode?> { ["key"] = 2 }, TestContext.Current.CancellationToken);
+
+        Assert.Equal([GetPath("layer.json")], _fileSystem.Directory.GetFiles(_fileSystem.Path.GetDirectoryName(GetPath("layer.json"))!));
+    }
+
+    [Fact]
+    public async Task Persistor_Save_DoesNotKeepGivenNodes()
+    {
+        var node = new JsonObject { ["name"] = "before" };
+        var settings = new Dictionary<string, JsonNode?> { ["key"] = node };
+
+        await CreatePersistor().SaveAsync(settings, TestContext.Current.CancellationToken);
+
+        // The node got no parent, so it can still be added elsewhere
+        Assert.Null(node.Parent);
+        Assert.Same(node, settings["key"]);
+    }
+
+    [Fact]
+    public void Persistor_Load_AllowsCommentsAndTrailingCommas()
+    {
+        WriteFile("layer.json", """
+            {
+                // set by hand
+                "key": 1,
+            }
+            """);
+
+        var loaded = CreatePersistor().Load();
+
+        Assert.Equal(1, loaded["key"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void Persistor_Load_ReturnsDetachedValues()
+    {
+        WriteFile("layer.json", """{ "key": { "a": 1 } }""");
+
+        var loaded = CreatePersistor().Load();
+
+        Assert.Null(loaded["key"]!.Parent);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("")]
+    [InlineData("[1, 2]")]
+    [InlineData("42")]
+    [InlineData("null")]
+    [InlineData("""{ " ": 1 }""")]
+    [InlineData("""{ "": 1 }""")]
+    [InlineData("""{ "key": 1, "key": 2 }""")]
+    public void Persistor_Load_RejectsMalformedFile(string content)
+    {
+        WriteFile("layer.json", content);
+
+        var exception = Assert.Throws<InvalidDataException>(() => CreatePersistor().Load());
+
+        Assert.Contains(GetPath("layer.json"), exception.Message);
+    }
+
+    [Fact]
+    public void Layer_WithoutPersistor_IsNotPersistable()
+    {
+        var layer = new SettingsLayerStore("Layer");
+
+        Assert.False(layer.IsPersistable);
+        var exception = Assert.Throws<InvalidOperationException>(() => { _ = layer.SaveAsync(TestContext.Current.CancellationToken); });
+        Assert.Contains("'Layer'", exception.Message);
+    }
+
+    [Fact]
+    public void Layer_WithPersistor_IsPersistable()
+    {
+        Assert.True(new SettingsLayerStore("Layer", CreatePersistor()).IsPersistable);
+    }
+
+    [Fact]
+    public void Layer_LoadsStoredSettingsOnCreation()
+    {
+        WriteFile("layer.json", """{ "number": 1, "nothing": null }""");
+
+        var layer = new SettingsLayerStore("Layer", CreatePersistor());
+
+        Assert.Equal(1, layer.GetOrDefaultSettingValue("number", 0));
+        Assert.True(layer.TryGetSettingValueRaw("nothing", out var rawValue));
+        Assert.Null(rawValue);
+    }
+
+    [Fact]
+    public void Layer_LoadFailure_IsThrownOnCreation()
+    {
+        WriteFile("layer.json", "[]");
+
+        Assert.Throws<InvalidDataException>(() => new SettingsLayerStore("Layer", CreatePersistor()));
+    }
+
+    [Fact]
+    public async Task Layer_Save_StoresCurrentSettings()
+    {
+        WriteFile("layer.json", """{ "removed": 1, "changed": 1 }""");
+        var layer = new SettingsLayerStore("Layer", CreatePersistor());
+        layer.RemoveSettingValue("removed");
+        layer.SetSettingValue("changed", 2);
+        layer.SetSettingValue("added", "new");
+
+        await layer.SaveAsync(TestContext.Current.CancellationToken);
+
+        var reloaded = new SettingsLayerStore("Layer", CreatePersistor());
+        List<string> keys = [];
+        reloaded.FindReadableSettingsKeys(keys);
+        Assert.Equal(["added", "changed"], keys.Order());
+        Assert.Equal(2, reloaded.GetOrDefaultSettingValue("changed", 0));
+        Assert.Equal("new", reloaded.GetOrDefaultSettingValue("added", ""));
+    }
+
+    [Fact]
+    public async Task Layer_ConcurrentSaves_KeepFileValid()
+    {
+        var layer = new SettingsLayerStore("Layer", CreatePersistor());
+
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
+        {
+            layer.SetSettingValue($"key{index % 5}", index);
+            return layer.SaveAsync(TestContext.Current.CancellationToken);
+        }));
+
+        Assert.Equal(5, CreatePersistor().Load().Count);
+    }
+
+    [Fact]
+    public async Task SaveIfPersistable_SkipsLayerWithoutPersistor()
+    {
+        Assert.False(await new SettingsLayerStore("Layer").SaveIfPersistableAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SaveIfPersistable_SavesPersistableLayer()
+    {
+        var layer = new SettingsLayerStore("Layer", CreatePersistor());
+        layer.SetSettingValue("key", 1);
+
+        Assert.True(await layer.SaveIfPersistableAsync(TestContext.Current.CancellationToken));
+
+        Assert.True(_fileSystem.File.Exists(GetPath("layer.json")));
+    }
+
+    [Fact]
+    public void Stack_GetPersistableLayers_ReturnsThePersistableWritableLayers()
+    {
+        var persisted = new SettingsLayerStore("Persisted", CreatePersistor("persisted.json"));
+        var memoryOnly = new SettingsLayerStore("MemoryOnly");
+        var readOnly = new ReadOnlyLayer(new SettingsLayerStore("ReadOnly", CreatePersistor("read-only.json")));
+
+        var stack = new SettingsLayerStack([readOnly, persisted, memoryOnly]);
+
+        Assert.Equal([persisted], stack.GetPersistableLayers());
+        Assert.True(stack.IsPersistable);
+    }
+
+    [Fact]
+    public void Stack_WithoutPersistableLayers_IsNotPersistable()
+    {
+        var stack = new SettingsLayerStack([new SettingsLayerStore("MemoryOnly")]);
+
+        Assert.False(stack.IsPersistable);
+        Assert.Empty(stack.GetPersistableLayers());
+        Assert.Throws<InvalidOperationException>(() => { _ = stack.SaveAsync(TestContext.Current.CancellationToken); });
+    }
+
+    [Fact]
+    public async Task Stack_SaveIfPersistable_SkipsStackWithoutPersistableLayers()
+    {
+        var stack = new SettingsLayerStack([new SettingsLayerStore("MemoryOnly")]);
+
+        Assert.False(await stack.SaveIfPersistableAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Stack_Save_SavesEachPersistableLayer()
+    {
+        var first = new SettingsLayerStore("First", CreatePersistor("first.json"));
+        var second = new SettingsLayerStore("Second", CreatePersistor("second.json"));
+        var memoryOnly = new SettingsLayerStore("MemoryOnly");
+        var stack = new SettingsLayerStack([first, second, memoryOnly], "MemoryOnly");
+        first.SetSettingValue("key", 1);
+        second.SetSettingValue("key", 2);
+        stack.SetSettingValue("key", 3);
+
+        await stack.SaveAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, CreatePersistor("first.json").Load()["key"]!.GetValue<int>());
+        Assert.Equal(2, CreatePersistor("second.json").Load()["key"]!.GetValue<int>());
+        Assert.Equal(2, _fileSystem.Directory.GetFiles(_fileSystem.Path.GetDirectoryName(GetPath("first.json"))!).Length);
+    }
+
+    [Fact]
+    public async Task Stack_Save_SavesOtherLayers_WhenOneFails()
+    {
+        var failing = new SettingsLayerStore("Failing", new FailingSavePersistor());
+        var working = new SettingsLayerStore("Working", CreatePersistor("working.json"));
+        var stack = new SettingsLayerStack([failing, working]);
+        working.SetSettingValue("key", 1);
+
+        var exception = await Assert.ThrowsAsync<IOException>(() => stack.SaveAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal("Disk full", exception.Message);
+
+        Assert.Equal(1, CreatePersistor("working.json").Load()["key"]!.GetValue<int>());
+    }
+
+    [Theory]
+    [InlineData(DefaultSettingLayerNames.SystemProfile, Environment.SpecialFolder.ApplicationData, new string[0])]
+    [InlineData(DefaultSettingLayerNames.HostUser, Environment.SpecialFolder.ApplicationData, new[] { "hosts", HostName })]
+    [InlineData(DefaultSettingLayerNames.HostGlobal, Environment.SpecialFolder.CommonApplicationData, new[] { "hosts", HostName })]
+    public void Locator_MapsStoredLayers(string layerName, Environment.SpecialFolder folder, string[] parts)
+    {
+        Assert.True(CreateLocator().TryGetLayerFilePath(layerName, out var filePath));
+
+        Assert.Equal(ExpectedPath(folder, parts), filePath);
+    }
+
+    [Theory]
+    [InlineData(DefaultSettingLayerNames.HostDefault)]
+    [InlineData(DefaultSettingLayerNames.HostLaunch)]
+    [InlineData(DefaultSettingLayerNames.HostRuntime)]
+    [InlineData("Unknown")]
+    [InlineData("hostuser")]
+    public void Locator_DoesNotMapOtherLayers(string layerName)
+    {
+        Assert.False(CreateLocator().TryGetLayerFilePath(layerName, out var filePath));
+        Assert.Null(filePath);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("bad/name")]
+    public void Locator_WithUnusableHostName_MapsOnlySystemProfile(string hostName)
+    {
+        var locator = CreateLocator(hostName);
+
+        Assert.True(locator.TryGetLayerFilePath(DefaultSettingLayerNames.SystemProfile, out _));
+        Assert.False(locator.TryGetLayerFilePath(DefaultSettingLayerNames.HostUser, out _));
+        Assert.False(locator.TryGetLayerFilePath(DefaultSettingLayerNames.HostGlobal, out _));
+    }
+
+    [Fact]
+    public void PersistorService_CreatesFilePersistorForMappedLayer()
+    {
+        var service = new SettingsPersistorService(_fileSystem, CreateLocator());
+
+        Assert.True(service.TryCreatePersistor(DefaultSettingLayerNames.HostUser, out var persistor));
+
+        Assert.Equal(ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostName), Assert.IsType<JsonFileSettingsPersistor>(persistor).FilePath);
+    }
+
+    [Fact]
+    public void PersistorService_CreatesNoPersistorForUnmappedLayer()
+    {
+        var service = new SettingsPersistorService(_fileSystem, CreateLocator());
+
+        Assert.False(service.TryCreatePersistor(DefaultSettingLayerNames.HostRuntime, out var persistor));
+        Assert.Null(persistor);
+    }
+
+    [Fact]
+    public void DefaultSetup_PersistsStoredLayers()
+    {
+        var stack = DefaultSettingLayerSetup.CreateStack([], new SettingsPersistorService(_fileSystem, CreateLocator()), out _, out var persistenceErrors);
+
+        Assert.Empty(persistenceErrors);
+        Assert.Equal([DefaultSettingLayerNames.SystemProfile, DefaultSettingLayerNames.HostGlobal, DefaultSettingLayerNames.HostUser],
+            stack.GetPersistableLayers().Select(layer => layer.LayerName));
+    }
+
+    [Fact]
+    public void DefaultSetup_WithoutPersistorService_PersistsNothing()
+    {
+        Assert.False(DefaultSettingLayerSetup.CreateStack([], out _).IsPersistable);
+        Assert.False(DefaultSettingLayerSetup.CreateStack([], null, out _, out _).IsPersistable);
+    }
+
+    [Fact]
+    public async Task DefaultSetup_LoadsAndSavesStoredLayers()
+    {
+        var hostUserPath = ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostName);
+        _fileSystem.AddFile(hostUserPath, new MockFileData("""{ "theme": "dark" }"""));
+        var persistorService = new SettingsPersistorService(_fileSystem, CreateLocator());
+
+        var stack = DefaultSettingLayerSetup.CreateStack([], persistorService, out _, out _);
+        Assert.Equal("dark", stack.GetOrDefaultSettingValue("theme", ""));
+        stack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostUser, "theme", "light");
+        stack.SetSettingValue("runtimeOnly", 1);
+        await stack.SaveAsync(TestContext.Current.CancellationToken);
+
+        var reloaded = DefaultSettingLayerSetup.CreateStack([], persistorService, out _, out _);
+        Assert.Equal("light", reloaded.GetOrDefaultSettingValue("theme", ""));
+        Assert.False(reloaded.TryGetSettingValueRaw("runtimeOnly", out _));
+    }
+
+    [Fact]
+    public async Task DefaultSetup_MalformedFile_LeavesLayerEmptyAndUnpersisted()
+    {
+        var hostUserPath = ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostName);
+        _fileSystem.AddFile(hostUserPath, new MockFileData("not json"));
+
+        var stack = DefaultSettingLayerSetup.CreateStack([], new SettingsPersistorService(_fileSystem, CreateLocator()), out _, out var persistenceErrors);
+        stack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostUser, "key", 1);
+        await stack.SaveAsync(TestContext.Current.CancellationToken);
+
+        var error = Assert.Single(persistenceErrors);
+        Assert.StartsWith($"{DefaultSettingLayerNames.HostUser}: ", error);
+        Assert.DoesNotContain(stack.GetPersistableLayers(), layer => layer.LayerName == DefaultSettingLayerNames.HostUser);
+        Assert.Equal("not json", _fileSystem.File.ReadAllText(hostUserPath));
+    }
+
+    [Fact]
+    public void Service_LoadsStoredSettings_ThroughRegisteredFileSystem()
+    {
+        _fileSystem.AddFile(ExpectedPath(Environment.SpecialFolder.ApplicationData), new MockFileData("""{ "shared": 1 }"""));
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IFileSystem>(_fileSystem)
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
+            .AddShebratSettingsSetup([])
+            .BuildServiceProvider();
+
+        var settings = services.GetRequiredService<IShebratSettingsService>();
+
+        Assert.Equal(1, settings.GetOrDefaultSettingValue("shared", 0));
+        Assert.True(settings.GetSettingsLayerStack().IsPersistable);
+    }
+}

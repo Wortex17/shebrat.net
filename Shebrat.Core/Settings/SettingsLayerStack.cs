@@ -6,11 +6,16 @@ namespace Shebrat.Core.Settings;
 /// <summary>
 /// Resolves settings through multiple layers.
 /// </summary>
-public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettingsLayerStack, IWritableSettings, ISettingsResolver
+public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettingsLayerStack, IPersistableSettings, ISettingsResolver
 {
     public IReadOnlyList<IReadableSettingsLayer> ReadableLayers { get; }
     public IReadOnlyList<IWritableSettingsLayer> WritableLayers { get; }
     public IWritableSettingsLayer? DefaultWritableLayer { get; }
+
+    /// <summary>
+    /// Whether any writable layer is persistable
+    /// </summary>
+    public bool IsPersistable => WritableLayers.OfType<IPersistableSettingsLayer>().Any(layer => layer.IsPersistable);
 
     /// <param name="layers">The layers by priority, lowest priority first</param>
     /// <param name="defaultWritableLayerName">
@@ -132,6 +137,27 @@ public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettings
         ArgumentNullException.ThrowIfNull(layerName);
         layer = WritableLayers.FirstOrDefault(writableLayer => writableLayer.LayerName == layerName);
         return layer is not null;
+    }
+
+    /// <summary>
+    /// Gets the writable layers that are persistable right now, which <see cref="SaveAsync"/> saves
+    /// </summary>
+    public List<IPersistableSettingsLayer> GetPersistableLayers()
+    {
+        return [.. WritableLayers.OfType<IPersistableSettingsLayer>().Where(layer => layer.IsPersistable)];
+    }
+
+    /// <summary>
+    /// Saves all writable layers that are persistable.
+    /// A layer failing to save does not keep the others from being saved; the first failure is thrown.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No writable layer is persistable, see <see cref="IsPersistable"/></exception>
+    public Task SaveAsync(CancellationToken cancellationToken = default)
+    {
+        var persistableLayers = GetPersistableLayers();
+        if (persistableLayers.Count == 0)
+            throw new InvalidOperationException("The settings layer stack has no persistable writable layer");
+        return Task.WhenAll(persistableLayers.Select(layer => layer.SaveAsync(cancellationToken)));
     }
 
     private bool TryFind(string key, out JsonNode? rawValue)

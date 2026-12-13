@@ -1,18 +1,29 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
+using Shebrat.Core.Settings.Persistence;
 
 namespace Shebrat.Core.Settings;
 
 
-public class SettingsLayerStore : IWritableSettingsLayer
+public class SettingsLayerStore : IPersistableSettingsLayer
 {
     public string LayerName { get; }
+    public bool IsPersistable => _persistor is not null;
 
-    public SettingsLayerStore(string layerName)
+    /// <param name="persistor">Stores the layer. The settings it has stored are loaded right away. Without one, the layer is not persistable.</param>
+    /// <exception cref="IOException">The stored settings cannot be read</exception>
+    /// <exception cref="UnauthorizedAccessException">The stored settings may not be read</exception>
+    /// <exception cref="InvalidDataException">The stored settings are malformed</exception>
+    public SettingsLayerStore(string layerName, ISettingsPersistor? persistor = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(layerName);
         LayerName = layerName;
+        _persistor = persistor;
+        if (persistor is null)
+            return;
+        foreach (var (key, rawValue) in persistor.Load())
+            _settingsRaw[key] = rawValue;
     }
 
     public bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value)
@@ -58,6 +69,31 @@ public class SettingsLayerStore : IWritableSettingsLayer
         return _settingsRaw.TryRemove(key, out _);
     }
 
+    public Task SaveAsync(CancellationToken cancellationToken = default)
+    {
+        if (_persistor is null)
+            throw new InvalidOperationException($"The settings layer '{LayerName}' is not persistable");
+        return SaveAsync(_persistor, cancellationToken);
+    }
+
+    private async Task SaveAsync(ISettingsPersistor persistor, CancellationToken cancellationToken)
+    {
+        // Saves run one after another; otherwise an earlier save finishing last would overwrite the file with older settings
+        await _saveLock.WaitAsync(cancellationToken);
+        try
+        {
+            // The snapshot can share the stored nodes, as they are never changed
+            var settings = new Dictionary<string, JsonNode?>(_settingsRaw, StringComparer.Ordinal);
+            await persistor.SaveAsync(settings, cancellationToken);
+        }
+        finally
+        {
+            _saveLock.Release();
+        }
+    }
+
     // Stored nodes are never changed, only replaced, so reading them from several threads is safe
     private readonly ConcurrentDictionary<string, JsonNode?> _settingsRaw = new(StringComparer.Ordinal);
+    private readonly ISettingsPersistor? _persistor;
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
 }

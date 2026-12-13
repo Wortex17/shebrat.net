@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Shebrat.Core.Settings;
 using Shebrat.Core.Settings.Defaults;
+using Shebrat.Core.Settings.Persistence;
 
 namespace Shebrat.Core.Tests.Settings;
 
@@ -14,6 +15,16 @@ public class SettingsLayerStackDefaultWriteTests
         public bool TryGetSettingValue<T>(string key, [MaybeNullWhen(false)] out T value) => inner.TryGetSettingValue(key, out value);
         public bool TryGetSettingValueRaw(string key, out JsonNode? rawValue) => inner.TryGetSettingValueRaw(key, out rawValue);
         public void FindReadableSettingsKeys(ICollection<string> keys) => inner.FindReadableSettingsKeys(keys);
+    }
+
+    // Keeps the service from loading or storing the settings of the user running the tests
+    private sealed class NoSettingsPersistorService : ISettingsPersistorService
+    {
+        public bool TryCreatePersistor(string layerName, [NotNullWhen(true)] out ISettingsPersistor? persistor)
+        {
+            persistor = null;
+            return false;
+        }
     }
 
     private readonly SettingsLayerStore _defaults = new("Default");
@@ -311,6 +322,7 @@ public class SettingsLayerStackDefaultWriteTests
     {
         using var services = new ServiceCollection()
             .AddLogging()
+            .AddSingleton<ISettingsPersistorService, NoSettingsPersistorService>()
             .AddShebratSettingsSetup(["--setting:key=1"])
             .BuildServiceProvider();
         var settings = services.GetRequiredService<IShebratSettingsService>();
