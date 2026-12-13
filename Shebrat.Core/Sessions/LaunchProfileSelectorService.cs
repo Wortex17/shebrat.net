@@ -10,7 +10,7 @@ namespace Shebrat.Core.Sessions;
 /// see <see cref="ShebratHostSettings.ProfileEnvironmentVariable"/>, else <see cref="CoreHostRuntimeSessionFactory.DefaultProfileName"/>.
 /// Names are lowercase, like the folders of the Profiles; a name that cannot name a folder is skipped.
 /// <list type="bullet">
-/// <item>A name starting with <see cref="SelectorPrefix"/> is a selector: <see cref="LastProfileSelector"/> or <see cref="AutoProfileSelector"/></item>
+/// <item>A name starting with <see cref="SelectorPrefix"/> is a selector: <see cref="LastProfileSelector"/>, <see cref="DefaultProfileSelector"/> or <see cref="AutoProfileSelector"/></item>
 /// <item>A name starting with <see cref="ReservedPrefix"/> only chooses a Profile that exists already, as such names are reserved for Profiles of their own kind</item>
 /// </list>
 /// </summary>
@@ -24,6 +24,12 @@ public class LaunchProfileSelectorService : IProfileSelectorService
     /// Chooses the Profile the Host ran in last, see <see cref="PersistedHostState.LastProfileName"/>
     /// </summary>
     public const string LastProfileSelector = ":last";
+
+    /// <summary>
+    /// Chooses the designated default Profile, <see cref="CoreHostRuntimeSessionFactory.DefaultProfileName"/>, without needing its name.
+    /// Unlike <see cref="AutoProfileSelector"/>, it leaves no choice to the environment variable.
+    /// </summary>
+    public const string DefaultProfileSelector = ":default";
 
     /// <summary>
     /// Chooses as if no Profile was given here
@@ -54,8 +60,8 @@ public class LaunchProfileSelectorService : IProfileSelectorService
         if (errors.Count > 0)
             LogUtils.LogListWithPrefixes(_logger, "Skipped a Profile choice: ", errors);
         if (profileName is null)
-            return CoreHostRuntimeSessionFactory.DefaultProfileName;
-        _logger.LogDebug("Chose Profile {ProfileName} by {Source}", profileName, source);
+            (profileName, source) = (DefaultProfileName, "default, as no other was chosen");
+        _logger.LogInformation("Chose Profile {ProfileName} by {Source}", profileName, source);
         return profileName;
     }
 
@@ -119,12 +125,17 @@ public class LaunchProfileSelectorService : IProfileSelectorService
         {
             if (string.Equals(value, AutoProfileSelector, StringComparison.OrdinalIgnoreCase))
                 return ChoiceKind.Auto;
+            if (string.Equals(value, DefaultProfileSelector, StringComparison.OrdinalIgnoreCase))
+            {
+                profileName = DefaultProfileName;
+                return ChoiceKind.Profile;
+            }
             if (string.Equals(value, LastProfileSelector, StringComparison.OrdinalIgnoreCase))
             {
                 profileName = ReadLastProfileName(source, errors);
                 return profileName is null ? ChoiceKind.Skipped : ChoiceKind.Profile;
             }
-            errors.Add($"{source} '{value}' is no known selector; the known ones are {LastProfileSelector} and {AutoProfileSelector}");
+            errors.Add($"{source} '{value}' is no known selector; the known ones are {LastProfileSelector}, {DefaultProfileSelector} and {AutoProfileSelector}");
             return ChoiceKind.Skipped;
         }
 
@@ -190,6 +201,8 @@ public class LaunchProfileSelectorService : IProfileSelectorService
     }
 
     private const string ProfileOptionWithValue = $"{ProfileOption}=";
+    // The fallback and the selector choose the same designated default
+    private const string DefaultProfileName = CoreHostRuntimeSessionFactory.DefaultProfileName;
 
     private readonly IFileSystem _fileSystem;
     private readonly ILogger<LaunchProfileSelectorService> _logger;

@@ -17,6 +17,7 @@ public class ProfileSelectorTests
     private sealed class ListLogger<T> : ILogger<T>
     {
         public List<string> Warnings { get; } = [];
+        public List<string> Informations { get; } = [];
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull
         {
@@ -32,6 +33,8 @@ public class ProfileSelectorTests
         {
             if (logLevel == LogLevel.Warning)
                 Warnings.Add(formatter(state, exception));
+            else if (logLevel == LogLevel.Information)
+                Informations.Add(formatter(state, exception));
         }
     }
 
@@ -368,6 +371,93 @@ public class ProfileSelectorTests
 
         Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName([]));
         Assert.Empty(_logger.Warnings);
+    }
+
+    [Theory]
+    [InlineData(":default")]
+    [InlineData(":DEFAULT")]
+    public void Selector_Default_ChoosesDefault(string selector)
+    {
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName(["--profile", selector]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Fact]
+    public void Selector_Default_OverridesEnvironmentVariable()
+    {
+        _environment[EnvironmentVariable] = "fromenvironment";
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName(["--profile=:default"]));
+    }
+
+    [Fact]
+    public void Selector_Default_ByEnvironmentVariable()
+    {
+        _environment[EnvironmentVariable] = ":default";
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName([]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Theory]
+    [InlineData(new[] { "--profile", "first", "--profile", ":default" }, CoreHostRuntimeSessionFactory.DefaultProfileName)]
+    [InlineData(new[] { "--profile", ":default", "--profile", "later" }, "later")]
+    public void Selector_Default_IsAChoiceLikeAName(string[] args, string expected)
+    {
+        Assert.Equal(expected, SelectProfileName(args));
+    }
+
+    [Fact]
+    public void Selector_Default_IgnoresRecordedLastProfile()
+    {
+        WriteHostStateFile("""{ "lastProfileName": "debug" }""");
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", ":default"]));
+    }
+
+    [Fact]
+    public void Selector_UnknownSelector_NamesKnownSelectors()
+    {
+        SelectProfileName(["--profile", ":bogus"]);
+
+        Assert.Contains(":last, :default and :auto", Assert.Single(_logger.Warnings));
+    }
+
+    [Fact]
+    public void Selector_LogsChoiceByOption()
+    {
+        SelectProfileName(["--profile", "Debug"]);
+
+        Assert.Equal("Chose Profile debug by the command line option --profile Debug", Assert.Single(_logger.Informations));
+    }
+
+    [Fact]
+    public void Selector_LogsChoiceBySelector()
+    {
+        SelectProfileName(["--profile=:default"]);
+
+        Assert.Equal("Chose Profile default by the command line option --profile :default", Assert.Single(_logger.Informations));
+    }
+
+    [Fact]
+    public void Selector_LogsChoiceByEnvironmentVariable()
+    {
+        _environment[EnvironmentVariable] = "FromEnvironment";
+
+        SelectProfileName([]);
+
+        Assert.Equal($"Chose Profile fromenvironment by the environment variable {EnvironmentVariable}=FromEnvironment", Assert.Single(_logger.Informations));
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("--profile", ":auto")]
+    [InlineData("--profile", ":bogus")]
+    public void Selector_LogsFallbackToDefault(params string[] args)
+    {
+        SelectProfileName(args);
+
+        Assert.Equal("Chose Profile default by default, as no other was chosen", Assert.Single(_logger.Informations));
     }
 
     [Theory]

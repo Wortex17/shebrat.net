@@ -21,6 +21,8 @@ var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(hos
 LogUtils.LogHostProcessStart(logger, typeof(Program).Assembly, args);
 if (!host.TryCreateShebratSessions())
     return 1;
+// A line of its own, so scripts running the CLI can find the Profile it runs in
+Console.WriteLine($"Profile: {host.Services.GetRequiredService<IShebratSessionManager>().HostRuntimeSession.EngineSession.ProfileName}");
 
 await host.StartAsync();
 var appSettings = host.Services.GetRequiredService<IShebratSettingsService>();
