@@ -29,9 +29,10 @@ public class ShebratHostBuilder : IHostApplicationBuilder
     
     public IReadOnlyList<IShebratHostModule> Modules => _modules.Modules;
     
-    public static ShebratHostBuilder CreateBarebones(string[] args, ShebratHostSettings? settings = null)
+    public static ShebratHostBuilder CreateBarebones(string[] args, ShebratHostSettings settings)
     {
-        return new ShebratHostBuilder(args, settings ?? ShebratHostSettings.Default);
+        ArgumentNullException.ThrowIfNull(settings);
+        return new ShebratHostBuilder(args, settings);
     }
     
     public void ConfigureContainer<TContainerBuilder>(IServiceProviderFactory<TContainerBuilder> factory, Action<TContainerBuilder>? configure = null) where TContainerBuilder : notnull

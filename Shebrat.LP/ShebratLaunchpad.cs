@@ -7,7 +7,7 @@ namespace Shebrat.LP;
 /// </summary>
 public static class ShebratLaunchpad
 {
-    public static ShebratHostBuilder CreateCommonBuilder(string[] args, ShebratHostSettings? settings = null)
+    public static ShebratHostBuilder CreateCommonBuilder(string[] args, ShebratHostSettings settings)
     {
         return ShebratHostBuilder.CreateBarebones(args, settings);
     }

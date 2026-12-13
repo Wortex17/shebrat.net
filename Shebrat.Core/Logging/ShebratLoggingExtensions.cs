@@ -15,9 +15,10 @@ public static class ShebratLoggingExtensions
     /// The <paramref name="settings"/> are defaults only: the host's own <c>Logging</c> section, eg. of an appsettings.json, overrides them,
     /// and <paramref name="args"/> override both.
     /// </remarks>
-    public static IHostApplicationBuilder AddShebratLogging(this IHostApplicationBuilder builder, IReadOnlyList<string> args, ShebratHostSettings? settings = null)
+    public static IHostApplicationBuilder AddShebratLogging(this IHostApplicationBuilder builder, IReadOnlyList<string> args, ShebratHostSettings settings)
     {
-        var defaultValues = LoggingCliUtils.CreateDefaultValues(settings ?? ShebratHostSettings.Default);
+        ArgumentNullException.ThrowIfNull(settings);
+        var defaultValues = LoggingCliUtils.CreateDefaultValues(settings);
         var argumentValues = LoggingCliUtils.ReadValues(args, defaultValues, out var errors);
 
         // Later sources win

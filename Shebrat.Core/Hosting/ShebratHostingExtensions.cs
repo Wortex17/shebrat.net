@@ -81,18 +81,30 @@ public static class ShebratHostingExtensions
         return builder;
     }
     
-    public static IHostApplicationBuilder AddShebratSessionSetup(this IHostApplicationBuilder builder)
+    /// <param name="settings">Names the Engine, see <see cref="ShebratHostSettings.EngineName"/>. Without them, the sessions only live in memory.</param>
+    public static IHostApplicationBuilder AddShebratSessionSetup(this IHostApplicationBuilder builder, ShebratHostSettings? settings = null)
     {
-        builder.Services.TryAddSingleton<IHostRuntimeSessionFactory, CoreHostRuntimeSessionFactory>();
-        builder.Services.TryAddSingleton<IShebratSessionManager, ShebratSessionManager>();
-        builder.Services.AddHostedService(provider => provider.GetRequiredService<IShebratSessionManager>());
+        builder.Services.AddShebratSessionSetup(settings);
         return builder;
     }
+
+    /// <inheritdoc cref="AddShebratSessionSetup(IHostApplicationBuilder, ShebratHostSettings?)"/>
+    public static IServiceCollection AddShebratSessionSetup(this IServiceCollection services, ShebratHostSettings? settings = null)
+    {
+        var engineName = settings?.EngineName;
+        services.TryAddSingleton<IFileSystem>(_ => new FileSystem());
+        services.TryAddSingleton<IProfileDataLocationProviderService>(serviceProvider => new ProfileDataLocationProviderService(
+            serviceProvider.GetRequiredService<IFileSystem>(), serviceProvider.GetRequiredService<IHostEnvironment>(), engineName));
+        services.TryAddSingleton<IHostRuntimeSessionFactory, CoreHostRuntimeSessionFactory>();
+        services.TryAddSingleton<IShebratSessionManager, ShebratSessionManager>();
+        services.AddHostedService(provider => provider.GetRequiredService<IShebratSessionManager>());
+        return services;
+    }
     
-    public static IHostApplicationBuilder AddShebratCommonSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args, ShebratHostSettings? settings, out IShebratHostModuleSet moduleSet)
+    public static IHostApplicationBuilder AddShebratCommonSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args, ShebratHostSettings settings, out IShebratHostModuleSet moduleSet)
     {
         builder.AddShebratSettingsSetup(args, settings);
-        builder.AddShebratSessionSetup();
+        builder.AddShebratSessionSetup(settings);
         builder.AddShebratHostModuleSetup(out moduleSet);
         builder.Services.TryAddSingleton<IFileSystem>(_ => new FileSystem());
         return builder;

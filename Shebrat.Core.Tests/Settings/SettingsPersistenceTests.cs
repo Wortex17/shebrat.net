@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
 using Shebrat.Core.Hosting;
+using Shebrat.Core.Sessions;
 using Shebrat.Core.Settings;
 using Shebrat.Core.Settings.Defaults;
 using Shebrat.Core.Settings.Persistence;
@@ -80,9 +81,20 @@ public class SettingsPersistenceTests
         return _fileSystem.File.ReadAllText(GetPath(fileName));
     }
 
+    private IHostRuntimeSession CreateHostRuntimeSession(string hostName, string? engineName)
+    {
+        using var services = new ServiceCollection()
+            .AddSingleton<IFileSystem>(_fileSystem)
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = hostName })
+            .AddShebratSessionSetup(engineName is null ? null : new ShebratHostSettings(engineName))
+            .BuildServiceProvider();
+        return new CoreHostRuntimeSessionFactory().CreateHostRuntimeSession(services);
+    }
+
     private SettingsPersistenceLocatorService CreateLocator(string hostName = HostName, string? engineName = EngineName)
     {
-        return new SettingsPersistenceLocatorService(_fileSystem, new HostingEnvironment { ApplicationName = hostName }, engineName);
+        return new SettingsPersistenceLocatorService(_fileSystem, new HostingEnvironment { ApplicationName = hostName }, engineName,
+            CreateHostRuntimeSession(hostName, engineName));
     }
 
     private static string ExpectedPath(Environment.SpecialFolder folder, params string[] parts)
@@ -97,6 +109,7 @@ public class SettingsPersistenceTests
             .AddSingleton<IFileSystem>(_fileSystem)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
             .AddShebratSettingsSetup([], new ShebratHostSettings(EngineName: EngineName))
+            .AddShebratSessionSetup(new ShebratHostSettings(EngineName: EngineName))
             .BuildServiceProvider();
     }
 

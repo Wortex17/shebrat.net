@@ -2,12 +2,9 @@
 
 namespace Shebrat.Core.Hosting;
 
-/// <param name="EngineName">The name of the Engine the Host belongs to; names the folders of its stored settings.
-/// Without one, only the settings packaged with the Host are loaded, and none are stored.</param>
+/// <param name="EngineName">The name of the Engine the Host belongs to; names the folders of its stored settings and sessions.
+/// If it cannot name a folder, only the settings packaged with the Host are loaded, and neither settings nor sessions are stored.</param>
 public sealed record ShebratHostSettings(
+    string EngineName,
     IReadOnlyDictionary<string, string?>? LoggingDefaults = null,
-    LogLevel StandardErrorThreshold = LogLevel.Error,
-    string? EngineName = null)
-{
-    public static ShebratHostSettings Default { get; } = new();
-}
+    LogLevel StandardErrorThreshold = LogLevel.Error);

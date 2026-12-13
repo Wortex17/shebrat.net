@@ -1,10 +1,16 @@
 ﻿namespace Shebrat.Core.Sessions;
 
-public class CoreHostRuntimeSession : IHostRuntimeSession
+public class CoreHostRuntimeSession : CoreSessionBase, IHostRuntimeSession
 {
-    public Guid Id { get; }
-    public CoreHostRuntimeSession()
+    public IEngineSession EngineSession { get; }
+
+    public IHostSession HostSession { get; }
+
+    public CoreHostRuntimeSession(IHostSession hostSession, DateTimeOffset createdAt)
+        : base(createdAt)
     {
-        Id = Guid.NewGuid();
+        ArgumentNullException.ThrowIfNull(hostSession);
+        HostSession = hostSession;
+        EngineSession = hostSession.EngineSession;
     }
 }

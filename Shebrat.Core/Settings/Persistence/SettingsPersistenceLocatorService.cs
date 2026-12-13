@@ -1,45 +1,40 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.IO.Abstractions;
 using Microsoft.Extensions.Hosting;
+using Shebrat.Core.Hosting;
+using Shebrat.Core.Sessions;
 using Shebrat.Core.Settings.Defaults;
 
 namespace Shebrat.Core.Settings.Persistence;
 
 /// <summary>
-/// Stores the default layers as <c>docs/ApplicationStructure.md</c> describes, in the data folders of the system and of the system user:
+/// Stores the default layers as <c>docs/ApplicationStructure.md</c> describes, in the data folders of the system, of the system user and of the Profile:
 /// <list type="bullet">
 /// <item><see cref="DefaultSettingLayerNames.HostPackage"/> in <c>&lt;folder of the executable&gt;/settings.json</c></item>
 /// <item><see cref="DefaultSettingLayerNames.EngineSystem"/> in <c>&lt;system data&gt;/&lt;engine&gt;/settings.json</c></item>
 /// <item><see cref="DefaultSettingLayerNames.EngineUser"/> in <c>&lt;user data&gt;/&lt;engine&gt;/settings.json</c></item>
 /// <item><see cref="DefaultSettingLayerNames.HostSystem"/> in <c>&lt;system data&gt;/&lt;engine&gt;/hosts/&lt;host&gt;/settings.json</c></item>
 /// <item><see cref="DefaultSettingLayerNames.HostUser"/> in <c>&lt;user data&gt;/&lt;engine&gt;/hosts/&lt;host&gt;/settings.json</c></item>
-/// <item><see cref="DefaultSettingLayerNames.EngineProfile"/> in <c>&lt;user data&gt;/&lt;engine&gt;/profiles/&lt;profile&gt;/settings.json</c></item>
-/// <item><see cref="DefaultSettingLayerNames.HostProfile"/> in <c>&lt;user data&gt;/&lt;engine&gt;/profiles/&lt;profile&gt;/hosts/&lt;host&gt;/settings.json</c></item>
+/// <item><see cref="DefaultSettingLayerNames.EngineProfile"/> in the settings file of the <see cref="IHostRuntimeSession.EngineSession"/></item>
+/// <item><see cref="DefaultSettingLayerNames.HostProfile"/> in the settings file of the <see cref="IHostRuntimeSession.HostSession"/></item>
 /// </list>
-/// The system data are <c>%ProgramData%</c> on Windows and <c>/etc</c> on Linux, the user data <see cref="Environment.SpecialFolder.ApplicationData"/>.
+/// See <see cref="ShebratDataFolders"/> for the data folders of the system and of the system user.
 /// The Host is named by <see cref="IHostEnvironment.ApplicationName"/>, the names of the Engine and the Host are lowercase in paths.
 /// Other layers are not stored.
 /// </summary>
 public class SettingsPersistenceLocatorService : ISettingsPersistenceLocatorService
 {
-    public const string HostsFolderName = "hosts";
-    public const string ProfilesFolderName = "profiles";
-    public const string SettingsFileName = "settings.json";
-
-    /// <summary>
-    /// The Profile used until Profiles can be chosen
-    /// </summary>
-    public const string DefaultProfileName = "default";
-
     /// <param name="engineName">Names the folders of the Engine. Without a usable one, only <see cref="DefaultSettingLayerNames.HostPackage"/> is stored.</param>
-    public SettingsPersistenceLocatorService(IFileSystem fileSystem, IHostEnvironment hostEnvironment, string? engineName)
+    /// <param name="hostRuntimeSession">Knows where the Profile keeps its settings. Without one, the Profile layers are not stored.</param>
+    public SettingsPersistenceLocatorService(IFileSystem fileSystem, IHostEnvironment hostEnvironment, string? engineName, IHostRuntimeSession? hostRuntimeSession = null)
     {
         _fileSystem = fileSystem;
-        _engineFolderName = ToFolderName(engineName);
-        _hostFolderName = ToFolderName(hostEnvironment.ApplicationName);
+        _engineFolderName = ShebratDataFolders.ToFolderName(fileSystem, engineName);
+        _hostFolderName = ShebratDataFolders.ToFolderName(fileSystem, hostEnvironment.ApplicationName);
         _packagePath = AppContext.BaseDirectory;
-        _userDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        _systemDataPath = GetSystemDataPath();
+        _userDataPath = ShebratDataFolders.GetUserDataPath();
+        _systemDataPath = ShebratDataFolders.GetSystemDataPath();
+        _hostRuntimeSession = hostRuntimeSession;
     }
 
     public bool TryGetLayerFilePath(string layerName, [NotNullWhen(true)] out string? filePath)
@@ -50,10 +45,10 @@ public class SettingsPersistenceLocatorService : ISettingsPersistenceLocatorServ
             DefaultSettingLayerNames.HostPackage => CombineIfAvailable(_packagePath),
             DefaultSettingLayerNames.EngineSystem => CombineIfAvailable(_systemDataPath, _engineFolderName),
             DefaultSettingLayerNames.EngineUser => CombineIfAvailable(_userDataPath, _engineFolderName),
-            DefaultSettingLayerNames.HostSystem => CombineIfAvailable(_systemDataPath, _engineFolderName, HostsFolderName, _hostFolderName),
-            DefaultSettingLayerNames.HostUser => CombineIfAvailable(_userDataPath, _engineFolderName, HostsFolderName, _hostFolderName),
-            DefaultSettingLayerNames.EngineProfile => CombineIfAvailable(_userDataPath, _engineFolderName, ProfilesFolderName, DefaultProfileName),
-            DefaultSettingLayerNames.HostProfile => CombineIfAvailable(_userDataPath, _engineFolderName, ProfilesFolderName, DefaultProfileName, HostsFolderName, _hostFolderName),
+            DefaultSettingLayerNames.HostSystem => CombineIfAvailable(_systemDataPath, _engineFolderName, ShebratDataFolders.HostsFolderName, _hostFolderName),
+            DefaultSettingLayerNames.HostUser => CombineIfAvailable(_userDataPath, _engineFolderName, ShebratDataFolders.HostsFolderName, _hostFolderName),
+            DefaultSettingLayerNames.EngineProfile => _hostRuntimeSession?.EngineSession.Locations?.SettingsFilePath,
+            DefaultSettingLayerNames.HostProfile => _hostRuntimeSession?.HostSession.Locations?.SettingsFilePath,
             _ => null,
         };
         return filePath is not null;
@@ -65,22 +60,7 @@ public class SettingsPersistenceLocatorService : ISettingsPersistenceLocatorServ
     {
         if (string.IsNullOrEmpty(dataPath) || folders.Any(folder => folder is null))
             return null;
-        return _fileSystem.Path.Combine([dataPath, .. folders!, SettingsFileName]);
-    }
-
-    /// <returns>The lowercase name, or <c>null</c> if it cannot name a folder</returns>
-    private string? ToFolderName(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(_fileSystem.Path.GetInvalidFileNameChars()) >= 0)
-            return null;
-        return name.ToLowerInvariant();
-    }
-
-    private static string GetSystemDataPath()
-    {
-        // .NET maps the common application data to /usr/share on Linux, which holds read-only data that packages install;
-        // system-wide settings belong in /etc
-        return OperatingSystem.IsLinux() ? "/etc" : Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        return _fileSystem.Path.Combine([dataPath, .. folders!, ShebratDataFolders.SettingsFileName]);
     }
 
     private readonly IFileSystem _fileSystem;
@@ -89,4 +69,5 @@ public class SettingsPersistenceLocatorService : ISettingsPersistenceLocatorServ
     private readonly string _packagePath;
     private readonly string _userDataPath;
     private readonly string _systemDataPath;
+    private readonly IHostRuntimeSession? _hostRuntimeSession;
 }
