@@ -9,6 +9,7 @@ namespace Shebrat.SampleClient.ASP.Pages;
 public static class SettingsPage
 {
     public const string Path = "/settings";
+    public const string SavePath = "/settings/save";
 
     /// <summary>
     /// Lists the layers and how they are stored, then all settings with their values and the layers that define them,
@@ -67,6 +68,29 @@ public static class SettingsPage
         return Results.LocalRedirect($"{Path}?message={Uri.EscapeDataString(message)}");
     }
 
+    public static async Task<IResult> PostSave(IShebratSettingsService settings, CancellationToken cancellationToken)
+    {
+        var message = await SaveSettingsAsync(settings.GetSettingsLayerStack(), cancellationToken);
+        return Results.LocalRedirect($"{Path}?message={Uri.EscapeDataString(message)}");
+    }
+
+    private static async Task<string> SaveSettingsAsync(SettingsLayerStack stack, CancellationToken cancellationToken)
+    {
+        var layerNames = string.Join(", ", stack.GetPersistableLayers().Select(layer => layer.LayerName));
+        if (layerNames.Length == 0)
+            return "Nothing was saved: no layer is persistable.";
+        try
+        {
+            await stack.SaveAsync(cancellationToken);
+            return $"Saved {layerNames}.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The stack still saves the other layers when one fails
+            return $"Could not save all of {layerNames}: {exception.Message}";
+        }
+    }
+
     /// <returns>What happened, for the page</returns>
     private static string SetSetting(SettingsLayerStack stack, string? layerName, string? type, string? key, string value)
     {
@@ -120,6 +144,7 @@ public static class SettingsPage
         }
         body.AppendLine("</tbody>");
         body.AppendLine("</table>");
+        body.AppendLine($"""<form method="post" action="{SavePath}"><p><button type="submit">Save</button> the persistable layers, so their settings are loaded on the next start</p></form>""");
     }
 
     private static string YesNo(bool value)
