@@ -21,6 +21,7 @@ public static class SettingsLayerInspection
         return new SettingsLayerInfo(
             layer.LayerName,
             layer is IWritableSettingsLayer,
+            layer is IWritableSettingsLayer { IsReadOnly: true },
             persistableLayer?.IsPersistable ?? false,
             persistableLayer?.IsMemoryOnly ?? false,
             persistor?.Location,

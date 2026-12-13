@@ -53,6 +53,9 @@ public class ShebratSettingsService : IShebratSettingsService
     /// </summary>
     public bool IsPersistable => GetSettingsLayerStack().IsPersistable;
 
+    /// <inheritdoc cref="SettingsLayerStack.IsReadOnly"/>
+    public bool IsReadOnly => GetSettingsLayerStack().IsReadOnly;
+
     /// <inheritdoc cref="SettingsLayerStack.SaveAsync"/>
     public Task SaveAsync(CancellationToken cancellationToken = default)
     {

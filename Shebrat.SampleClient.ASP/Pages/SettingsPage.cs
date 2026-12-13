@@ -117,6 +117,8 @@ public static class SettingsPage
         {
             return $"Nothing was set: there is no writable layer named '{layerName}'.";
         }
+        if (targetLayer.IsReadOnly)
+            return $"Nothing was set: the layer {targetLayer.LayerName} is read-only.";
 
         var rawValue = parseValue(value);
         if (useDefaultLayer)
@@ -134,13 +136,13 @@ public static class SettingsPage
         body.AppendLine("<h2>Layers</h2>");
         body.AppendLine("<p>Lowest priority first</p>");
         body.AppendLine("<table>");
-        body.AppendLine("<thead><tr><th>Layer</th><th>Writable</th><th>Memory-only</th><th>Persistable</th><th>Read-only storage</th><th>Storage</th></tr></thead>");
+        body.AppendLine("<thead><tr><th>Layer</th><th>Writable</th><th>Read-only</th><th>Memory-only</th><th>Persistable</th><th>Read-only storage</th><th>Storage</th></tr></thead>");
         body.AppendLine("<tbody>");
         foreach (var layer in SettingsLayerInspection.Inspect(stack.ReadableLayers))
         {
             var readOnlyStorage = layer.PersistorLocation is null ? "-" : YesNo(layer.IsPersistorReadOnly);
             var storage = layer.PersistorLocation is null ? "-" : $"<code>{Encode(layer.PersistorLocation)}</code>";
-            body.AppendLine($"<tr><td>{Encode(layer.LayerName)}</td><td>{YesNo(layer.IsWritable)}</td><td>{YesNo(layer.IsMemoryOnly)}</td><td>{YesNo(layer.IsPersistable)}</td><td>{readOnlyStorage}</td><td>{storage}</td></tr>");
+            body.AppendLine($"<tr><td>{Encode(layer.LayerName)}</td><td>{YesNo(layer.IsWritable)}</td><td>{YesNo(layer.IsReadOnly)}</td><td>{YesNo(layer.IsMemoryOnly)}</td><td>{YesNo(layer.IsPersistable)}</td><td>{readOnlyStorage}</td><td>{storage}</td></tr>");
         }
         body.AppendLine("</tbody>");
         body.AppendLine("</table>");
@@ -165,7 +167,7 @@ public static class SettingsPage
         body.AppendLine($"""<tr><th><label for="layer">Layer</label></th><td><label><input type="checkbox" name="chooseLayer" class="choose-layer"{(hasDefault ? "" : " checked")}> Choose</label> <select id="layer" name="layer">""");
         if (hasDefault)
             body.AppendLine("""<option value="" selected>Default</option>""");
-        foreach (var writableLayer in stack.WritableLayers)
+        foreach (var writableLayer in stack.WritableLayers.Where(layer => !layer.IsReadOnly))
             body.AppendLine($"""<option value="{Encode(writableLayer.LayerName)}">{Encode(writableLayer.LayerName)}</option>""");
         body.AppendLine("</select></td></tr>");
         body.AppendLine("""

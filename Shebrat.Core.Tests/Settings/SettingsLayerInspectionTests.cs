@@ -33,7 +33,7 @@ public class SettingsLayerInspectionTests
     {
         var info = SettingsLayerInspection.Inspect(new SettingsLayerStore("Layer"));
 
-        Assert.Equal(new SettingsLayerInfo("Layer", true, false, false, null, false), info);
+        Assert.Equal(new SettingsLayerInfo("Layer", true, false, false, false, null, false), info);
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class SettingsLayerInspectionTests
     {
         var info = SettingsLayerInspection.Inspect(new SettingsLayerStore("Layer", CreatePersistor()));
 
-        Assert.Equal(new SettingsLayerInfo("Layer", true, true, false, GetPath("layer.json"), false), info);
+        Assert.Equal(new SettingsLayerInfo("Layer", true, false, true, false, GetPath("layer.json"), false), info);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class SettingsLayerInspectionTests
     {
         var info = SettingsLayerInspection.Inspect(new SettingsLayerStore("Layer", CreatePersistor()) { IsMemoryOnly = true });
 
-        Assert.Equal(new SettingsLayerInfo("Layer", true, false, true, GetPath("layer.json"), false), info);
+        Assert.Equal(new SettingsLayerInfo("Layer", true, false, false, true, GetPath("layer.json"), false), info);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class SettingsLayerInspectionTests
 
         var info = SettingsLayerInspection.Inspect(new SettingsLayerStore("Layer", CreatePersistor()));
 
-        Assert.Equal(new SettingsLayerInfo("Layer", true, false, false, path, true), info);
+        Assert.Equal(new SettingsLayerInfo("Layer", true, false, false, false, path, true), info);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public class SettingsLayerInspectionTests
     {
         var info = SettingsLayerInspection.Inspect(new SettingsLayerStore("Layer", CreatePersistor(isReadOnly: true)));
 
-        Assert.Equal(new SettingsLayerInfo("Layer", true, false, false, GetPath("layer.json"), true), info);
+        Assert.Equal(new SettingsLayerInfo("Layer", true, false, false, false, GetPath("layer.json"), true), info);
     }
 
     [Fact]
@@ -76,7 +76,15 @@ public class SettingsLayerInspectionTests
     {
         var info = SettingsLayerInspection.Inspect(new ReadOnlyLayer(new SettingsLayerStore("Layer", CreatePersistor())));
 
-        Assert.Equal(new SettingsLayerInfo("Layer", false, false, false, null, false), info);
+        Assert.Equal(new SettingsLayerInfo("Layer", false, false, false, false, null, false), info);
+    }
+
+    [Fact]
+    public void Inspect_LayerMarkedReadOnly()
+    {
+        var info = SettingsLayerInspection.Inspect(new SettingsLayerStore("Layer") { IsReadOnly = true });
+
+        Assert.Equal(new SettingsLayerInfo("Layer", true, true, false, false, null, false), info);
     }
 
     [Fact]

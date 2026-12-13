@@ -19,6 +19,9 @@ public class SettingsLayerStore : IPersistableSettingsLayer
 
     public ISettingsPersistor? Persistor => _persistor;
 
+    /// <inheritdoc />
+    public bool IsReadOnly { get; set; }
+
     /// <param name="persistor">Stores the layer. The settings it has stored are loaded right away. Without one, the layer is not persistable.</param>
     /// <exception cref="IOException">The stored settings cannot be read</exception>
     /// <exception cref="UnauthorizedAccessException">The stored settings may not be read</exception>
@@ -62,18 +65,21 @@ public class SettingsLayerStore : IPersistableSettingsLayer
     public void SetSettingValue<T>(string key, T value)
     {
         SettingsUtil.ValidateKey(key);
+        ThrowIfReadOnly();
         _settingsRaw[key] = SettingsUtil.ConvertTypedToRaw(value);
     }
 
     public void SetSettingValueRaw(string key, JsonNode? rawValue)
     {
         SettingsUtil.ValidateKey(key);
+        ThrowIfReadOnly();
         _settingsRaw[key] = rawValue?.DeepClone();
     }
 
     public bool RemoveSettingValue(string key)
     {
         SettingsUtil.ValidateKey(key);
+        ThrowIfReadOnly();
         return _settingsRaw.TryRemove(key, out _);
     }
 
@@ -86,6 +92,12 @@ public class SettingsLayerStore : IPersistableSettingsLayer
         if (_persistor.IsReadOnly)
             throw new InvalidOperationException($"The stored settings of the layer '{LayerName}' are read-only");
         return SaveAsync(_persistor, cancellationToken);
+    }
+
+    private void ThrowIfReadOnly()
+    {
+        if (IsReadOnly)
+            throw new InvalidOperationException($"The settings layer '{LayerName}' is read-only");
     }
 
     private async Task SaveAsync(ISettingsPersistor persistor, CancellationToken cancellationToken)

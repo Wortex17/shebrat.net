@@ -183,11 +183,12 @@ public class InteractiveShell
 
     private void WriteLayers()
     {
-        string[] headers = ["Layer", "Writable", "Memory-only", "Persistable", "Read-only storage", "Storage"];
+        string[] headers = ["Layer", "Writable", "Read-only", "Memory-only", "Persistable", "Read-only storage", "Storage"];
         var rows = SettingsLayerInspection.Inspect(_settings.GetSettingsLayerStack().ReadableLayers).Select(layer => new[]
         {
             layer.LayerName,
             YesNo(layer.IsWritable),
+            YesNo(layer.IsReadOnly),
             YesNo(layer.IsMemoryOnly),
             YesNo(layer.IsPersistable),
             layer.PersistorLocation is null ? "-" : YesNo(layer.IsPersistorReadOnly),
@@ -271,7 +272,7 @@ public class InteractiveShell
             return;
         var (key, value) = (parts[0], parts[1]);
         var stack = _settings.GetSettingsLayerStack();
-        var writableLayerNames = string.Join(", ", stack.WritableLayers.Select(layer => layer.LayerName));
+        var writableLayerNames = string.Join(", ", stack.WritableLayers.Where(layer => !layer.IsReadOnly).Select(layer => layer.LayerName));
         IWritableSettingsLayer? targetLayer;
         if (layerName is null)
         {
@@ -285,6 +286,11 @@ public class InteractiveShell
         else if (!stack.TryGetWritableLayer(layerName, out targetLayer))
         {
             Console.WriteLine($"  There is no writable layer named '{layerName}'. Writable layers: {writableLayerNames}");
+            return;
+        }
+        if (targetLayer.IsReadOnly)
+        {
+            Console.WriteLine($"  The layer {targetLayer.LayerName} is read-only. Writable layers: {writableLayerNames}");
             return;
         }
         var rawValue = parseValue(value);

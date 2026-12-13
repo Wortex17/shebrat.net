@@ -13,7 +13,8 @@ public static class DefaultSettingLayerSetup
         return CreateStack(args, null, out argumentErrors, out _);
     }
 
-    /// <param name="args">Read into the <see cref="DefaultSettingLayerNames.HostLaunch"/> layer, see <see cref="SettingsCliUtils.ReadValues"/></param>
+    /// <param name="args">Read into the <see cref="DefaultSettingLayerNames.HostLaunch"/> layer, see <see cref="SettingsCliUtils.ReadValues"/>.
+    /// The layer is read-only afterwards.</param>
     /// <param name="persistorService">Gives each layer its persistor, which loads the layer right away. Without it, no layer is persistable.</param>
     /// <param name="argumentErrors">One message per skipped command line option</param>
     /// <param name="persistenceErrors">
@@ -59,6 +60,8 @@ public static class DefaultSettingLayerSetup
 
         foreach (var (key, rawValue) in SettingsCliUtils.ReadValues(args, out argumentErrors))
             hostLaunchSettings.SetSettingValueRaw(key, rawValue);
+        // The launch settings are what the command line said, so nothing may change them later
+        hostLaunchSettings.IsReadOnly = true;
 
         return new SettingsLayerStack([
             hostDefaultSettings,

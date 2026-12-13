@@ -17,6 +17,12 @@ public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettings
     /// </summary>
     public bool IsPersistable => WritableLayers.OfType<IPersistableSettingsLayer>().Any(layer => layer.IsPersistable);
 
+    /// <summary>
+    /// Whether there is no <see cref="DefaultWritableLayer"/> or it is read-only.
+    /// The methods naming a layer may still write to other layers.
+    /// </summary>
+    public bool IsReadOnly => DefaultWritableLayer?.IsReadOnly ?? true;
+
     /// <param name="layers">The layers by priority, lowest priority first</param>
     /// <param name="defaultWritableLayerName">
     /// The layer that <see cref="SetSettingValue{T}"/>, <see cref="SetSettingValueRaw"/> and <see cref="RemoveSettingValue"/> write to.
