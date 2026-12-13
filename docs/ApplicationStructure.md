@@ -14,7 +14,7 @@ Running a Host starts a **HostRuntimeSession**, which ends when that Host stops.
 It usually lasts as long as the executable, but a process may also run several Hosts, at the same time or one after another.
 Every HostRuntimeSession has a **HostUser**, usually representing the system user that launched it.
 It also runs in a **Profile** of its HostUser, keeping its data apart from other Profiles, like the profiles of Firefox or Chrome.
-A Profile spans all Hosts of the Engine; when none is chosen, the `default` Profile is used.
+A Profile spans all Hosts of the Engine; when none is chosen, the default Profile is used, named `default` unless overriden by the engine source code.
 While it runs, the HostRuntimeSession reads and writes caches, settings and session state in the places of the system it runs on, its HostUser and its Profile. It only lives in memory itself.
 
 A Host may serve **Clients**, eg. the frontends connected to a server.
@@ -109,7 +109,7 @@ Names starting with `:` are selectors instead of names:
 
 * `:last` chooses the Profile the Host ran in last.
   Each Host records it in `hosts/<host>/host-state.json` next to its `HostUser` layer, as the settings cannot be read before the Profile is chosen.
-* `:default` chooses the designated default Profile, `default`, without needing its name.
+* `:default` chooses the default Profile without needing its name, `default` unless the Engine names another.
   It stays right even where the default differs or `:auto` chooses otherwise.
 * `:temp` chooses a new temporary Profile, named `.temp-` and a random part, eg. `.temp-3f9a2c1d`.
   It is never recorded as the last Profile, so `:last` keeps choosing the Profile the Host ran in before.

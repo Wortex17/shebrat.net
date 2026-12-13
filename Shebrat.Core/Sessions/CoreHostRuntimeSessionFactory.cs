@@ -1,6 +1,7 @@
 ﻿using System.IO.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Shebrat.Core.Hosting;
 
 namespace Shebrat.Core.Sessions;
 
@@ -12,7 +13,7 @@ namespace Shebrat.Core.Sessions;
 public class CoreHostRuntimeSessionFactory : IHostRuntimeSessionFactory
 {
     /// <summary>
-    /// The Profile used unless another one is chosen
+    /// The default Profile unless the Host designates another via <see cref="ShebratHostSettings.DefaultProfileName"/>;
     /// </summary>
     public const string DefaultProfileName = "default";
 

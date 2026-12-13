@@ -101,7 +101,7 @@ public static class ShebratHostingExtensions
             serviceProvider.GetRequiredService<IFileSystem>(),
             serviceProvider.GetService<ILogger<LaunchProfileSelectorService>>() ?? NullLogger<LaunchProfileSelectorService>.Instance,
             serviceProvider.GetService<IProfileDataLocationProviderService>(), args,
-            settings?.ProfileEnvironmentVariable));
+            settings?.ProfileEnvironmentVariable, defaultProfileName: settings?.DefaultProfileName));
         services.TryAddSingleton<IProfileDataLocationProviderService>(serviceProvider => new ProfileDataLocationProviderService(
             serviceProvider.GetRequiredService<IFileSystem>(), serviceProvider.GetRequiredService<IHostEnvironment>(), engineName));
         services.TryAddSingleton<IProfileLockService>(serviceProvider => new ProfileLockService(

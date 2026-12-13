@@ -52,6 +52,18 @@ public class ProfileSelectorTests
             .SelectProfileName();
     }
 
+    private LaunchProfileSelectorService CreateSelectorWithDefault(string? defaultProfileName, bool withLocations = false)
+    {
+        return new LaunchProfileSelectorService(_fileSystem, _logger, withLocations ? CreateLocationProvider() : null, [], EnvironmentVariable,
+            name => _environment.GetValueOrDefault(name), defaultProfileName);
+    }
+
+    private string SelectProfileNameWithDefault(string defaultProfileName, params string[] args)
+    {
+        return new LaunchProfileSelectorService(_fileSystem, _logger, CreateLocationProvider(), args, EnvironmentVariable,
+            name => _environment.GetValueOrDefault(name), defaultProfileName).SelectProfileName();
+    }
+
     private ProfileDataLocationProviderService CreateLocationProvider(string hostName = HostName, string? engineName = EngineName)
     {
         return new ProfileDataLocationProviderService(_fileSystem, new HostingEnvironment { ApplicationName = hostName }, engineName);
@@ -548,6 +560,100 @@ public class ProfileSelectorTests
         Assert.Matches(TemporaryProfileNamePattern, engineSession.ProfileName);
         Assert.Equal(engineSession.ProfileName, _fileSystem.Path.GetFileName(engineSession.Locations!.FolderPath));
         Assert.True(engineSession.IsPersistable);
+    }
+
+    [Fact]
+    public void Selector_WithoutDefaultProfileName_UsesBuiltInDefault()
+    {
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, CreateSelectorWithDefault(null).DefaultProfileName);
+    }
+
+    [Fact]
+    public void Selector_DefaultProfileName_IsLowercase()
+    {
+        Assert.Equal("main", CreateSelectorWithDefault("Main").DefaultProfileName);
+    }
+
+    [Fact]
+    public void Selector_DefaultProfileName_IsFallback()
+    {
+        Assert.Equal("main", SelectProfileNameWithDefault("main"));
+
+        Assert.Equal("Chose Profile main by default, as no other was chosen", Assert.Single(_logger.Informations));
+    }
+
+    [Theory]
+    [InlineData(":default")]
+    [InlineData(":DEFAULT")]
+    public void Selector_DefaultProfileName_IsChosenByDefaultSelector(string selector)
+    {
+        _environment[EnvironmentVariable] = "fromenvironment";
+
+        Assert.Equal("main", SelectProfileNameWithDefault("main", "--profile", selector));
+    }
+
+    [Theory]
+    [InlineData("--profile", ":auto")]
+    [InlineData("--profile", ":bogus")]
+    [InlineData("--profile", ":last")]
+    [InlineData("--profile", ".new")]
+    public void Selector_DefaultProfileName_IsFallbackOfSkippedChoices(params string[] args)
+    {
+        Assert.Equal("main", SelectProfileNameWithDefault("main", args));
+    }
+
+    [Fact]
+    public void Selector_DefaultProfileName_LeavesEnvironmentVariableFirst()
+    {
+        _environment[EnvironmentVariable] = "fromenvironment";
+
+        Assert.Equal("fromenvironment", SelectProfileNameWithDefault("main"));
+    }
+
+    [Fact]
+    public void Selector_DefaultProfileName_LeavesBuiltInDefaultAnOrdinaryProfile()
+    {
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName,
+            SelectProfileNameWithDefault("main", "--profile", CoreHostRuntimeSessionFactory.DefaultProfileName));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("bad/name")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData(".hidden")]
+    [InlineData(".temp-12345678")]
+    [InlineData(":default")]
+    [InlineData(":main")]
+    public void Selector_UnusableDefaultProfileName_IsRefused(string defaultProfileName)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CreateSelectorWithDefault(defaultProfileName));
+
+        Assert.Equal("defaultProfileName", exception.ParamName);
+        Assert.Contains($"'{defaultProfileName}' cannot name the default Profile", exception.Message);
+    }
+
+    [Fact]
+    public void Setup_RunsInDefaultProfileNamedByHostSettings()
+    {
+        using var services = BuildServices([], new ShebratHostSettings(EngineName, DefaultProfileName: "Main"));
+
+        var engineSession = services.GetRequiredService<IShebratSessionManager>().HostRuntimeSession.EngineSession;
+
+        Assert.Equal("main", engineSession.ProfileName);
+        Assert.Equal("main", _fileSystem.Path.GetFileName(engineSession.Locations!.FolderPath));
+    }
+
+    [Fact]
+    public void Setup_WithUnusableDefaultProfileName_FailsToCreateSessions()
+    {
+        using var services = BuildServices([], new ShebratHostSettings(EngineName, DefaultProfileName: ":main"));
+        var manager = services.GetRequiredService<IShebratSessionManager>();
+
+        Assert.Throws<ArgumentException>(() => manager.HostRuntimeSession);
     }
 
     [Fact]

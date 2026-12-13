@@ -7,7 +7,7 @@ namespace Shebrat.Core.Sessions;
 
 /// <summary>
 /// Chooses the Profile by the launch: the command line option <c>--profile &lt;name&gt;</c> or <c>--profile=&lt;name&gt;</c>, else the environment variable that the Host names,
-/// see <see cref="ShebratHostSettings.ProfileEnvironmentVariable"/>, else <see cref="CoreHostRuntimeSessionFactory.DefaultProfileName"/>.
+/// see <see cref="ShebratHostSettings.ProfileEnvironmentVariable"/>, else the default Profile, see <see cref="ShebratHostSettings.DefaultProfileName"/>.
 /// Names are lowercase, like the folders of the Profiles; a name that cannot name a folder is skipped.
 /// <list type="bullet">
 /// <item>A name starting with <see cref="SelectorPrefix"/> is a selector: <see cref="LastProfileSelector"/>, <see cref="DefaultProfileSelector"/>,
@@ -27,7 +27,7 @@ public class LaunchProfileSelectorService : IProfileSelectorService
     public const string LastProfileSelector = ":last";
 
     /// <summary>
-    /// Chooses the designated default Profile, <see cref="CoreHostRuntimeSessionFactory.DefaultProfileName"/>, without needing its name.
+    /// Chooses the default Profile, see <see cref="ShebratHostSettings.DefaultProfileName"/>, without needing its name.
     /// Unlike <see cref="AutoProfileSelector"/>, it leaves no choice to the environment variable.
     /// </summary>
     public const string DefaultProfileSelector = ":default";
@@ -53,10 +53,13 @@ public class LaunchProfileSelectorService : IProfileSelectorService
     /// <param name="locationProvider">Finds the Profiles that exist and the Profile the Host ran in last; without one, neither is found</param>
     /// <param name="environmentVariable">The environment variable that may choose the Profile; without one, none is read</param>
     /// <param name="getEnvironmentVariable">Reads an environment variable; <see cref="Environment.GetEnvironmentVariable(string)"/> by default</param>
+    /// <param name="defaultProfileName">The default Profile, see <see cref="ShebratHostSettings.DefaultProfileName"/></param>
+    /// <exception cref="ArgumentException"><paramref name="defaultProfileName"/> cannot name a Profile</exception>
     public LaunchProfileSelectorService(IFileSystem fileSystem, ILogger<LaunchProfileSelectorService> logger,
         IProfileDataLocationProviderService? locationProvider, IReadOnlyList<string> args,
-        string? environmentVariable, Func<string, string?>? getEnvironmentVariable = null)
+        string? environmentVariable, Func<string, string?>? getEnvironmentVariable = null, string? defaultProfileName = null)
     {
+        DefaultProfileName = ToDefaultProfileName(fileSystem, defaultProfileName ?? CoreHostRuntimeSessionFactory.DefaultProfileName, nameof(defaultProfileName));
         _fileSystem = fileSystem;
         _logger = logger;
         _locationProvider = locationProvider;
@@ -64,6 +67,11 @@ public class LaunchProfileSelectorService : IProfileSelectorService
         _environmentVariable = string.IsNullOrWhiteSpace(environmentVariable) ? null : environmentVariable;
         _getEnvironmentVariable = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
     }
+
+    /// <summary>
+    /// The Profile chosen when no other is, and by <see cref="DefaultProfileSelector"/>
+    /// </summary>
+    public string DefaultProfileName { get; }
 
     public string SelectProfileName()
     {
@@ -173,6 +181,16 @@ public class LaunchProfileSelectorService : IProfileSelectorService
         return ChoiceKind.Profile;
     }
 
+    private static string ToDefaultProfileName(IFileSystem fileSystem, string name, string paramName)
+    {
+        var profileName = ShebratDataFolders.ToFolderName(fileSystem, name);
+        // A selector or a reserved name would make the default Profile depend on the Profiles found, or refuse to create it
+        if (profileName is null || profileName.StartsWith(SelectorPrefix) || profileName.StartsWith(ReservedPrefix))
+            throw new ArgumentException($"'{name}' cannot name the default Profile, as it cannot name a folder or starts with '{SelectorPrefix}' or '{ReservedPrefix}'",
+                paramName);
+        return profileName;
+    }
+
     /// <returns>Whether the name is reserved and its Profile does not exist, so choosing it would create a Profile by a reserved name</returns>
     private bool IsReservedForNewProfile(string profileName)
     {
@@ -251,8 +269,7 @@ public class LaunchProfileSelectorService : IProfileSelectorService
     }
 
     private const string ProfileOptionWithValue = $"{ProfileOption}=";
-    // The fallback and the selector choose the same designated default
-    private const string DefaultProfileName = CoreHostRuntimeSessionFactory.DefaultProfileName;
+
 
     private readonly IFileSystem _fileSystem;
     private readonly ILogger<LaunchProfileSelectorService> _logger;
