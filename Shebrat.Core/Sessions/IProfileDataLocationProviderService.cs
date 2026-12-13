@@ -18,4 +18,22 @@ public interface IProfileDataLocationProviderService
     /// </summary>
     /// <returns><c>false</c> if the Profile has no place to keep this data, so it only lives in memory</returns>
     public bool TryGetHostLocations(string profileName, [NotNullWhen(true)] out ProfileDataLocations? locations);
+
+    /// <summary>
+    /// The locations of the Profile's data for any Host of the Engine, eg. one found by <see cref="FindHostNames"/>
+    /// </summary>
+    /// <returns><c>false</c> if the Profile has no place to keep this data</returns>
+    public bool TryGetHostLocations(string profileName, string hostName, [NotNullWhen(true)] out ProfileDataLocations? locations);
+
+    /// <summary>
+    /// Finds the Profiles that keep state, eg. their sessions
+    /// </summary>
+    /// <returns>The names of the Profiles, sorted</returns>
+    public IReadOnlyList<string> FindProfileNames();
+
+    /// <summary>
+    /// Finds the Hosts that keep state in the Profile, eg. their sessions
+    /// </summary>
+    /// <returns>The names of the Hosts, sorted</returns>
+    public IReadOnlyList<string> FindHostNames(string profileName);
 }

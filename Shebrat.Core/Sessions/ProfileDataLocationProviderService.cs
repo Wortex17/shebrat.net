@@ -12,7 +12,8 @@ namespace Shebrat.Core.Sessions;
 /// <item>For the running Host in the <c>hosts/&lt;host&gt;/</c> folders below them</item>
 /// </list>
 /// The settings are kept in the data folders, the sessions in the state folders; see <see cref="ShebratDataFolders"/> for both.
-/// The Host is named by <see cref="IHostEnvironment.ApplicationName"/>; the names of the Engine, the Host and the Profile are lowercase in paths.
+/// The Host is named by <see cref="IHostEnvironment.ApplicationName"/>; the names of the Engine, the Host and the Profile are lowercase in paths,
+/// so the names that are found are the lowercase ones.
 /// </summary>
 public class ProfileDataLocationProviderService : IProfileDataLocationProviderService
 {
@@ -36,6 +37,48 @@ public class ProfileDataLocationProviderService : IProfileDataLocationProviderSe
     {
         locations = CreateLocationsIfAvailable(profileName, ShebratDataFolders.HostsFolderName, _hostFolderName);
         return locations is not null;
+    }
+
+    public bool TryGetHostLocations(string profileName, string hostName, [NotNullWhen(true)] out ProfileDataLocations? locations)
+    {
+        ArgumentNullException.ThrowIfNull(hostName);
+        locations = CreateLocationsIfAvailable(profileName, ShebratDataFolders.HostsFolderName, ShebratDataFolders.ToFolderName(_fileSystem, hostName));
+        return locations is not null;
+    }
+
+    public IReadOnlyList<string> FindProfileNames()
+    {
+        if (string.IsNullOrEmpty(_userStatePath) || _engineFolderName is null)
+            return [];
+        return FindFolderNames(_fileSystem.Path.Combine(_userStatePath, _engineFolderName, ShebratDataFolders.ProfilesFolderName));
+    }
+
+    public IReadOnlyList<string> FindHostNames(string profileName)
+    {
+        if (!TryGetEngineLocations(profileName, out var locations))
+            return [];
+        return FindFolderNames(_fileSystem.Path.Combine(locations.StateFolderPath, ShebratDataFolders.HostsFolderName));
+    }
+
+    /// <returns>The sorted names of the folders in <paramref name="parentPath"/> that are written as this service names folders</returns>
+    private List<string> FindFolderNames(string parentPath)
+    {
+        try
+        {
+            if (!_fileSystem.Directory.Exists(parentPath))
+                return [];
+            return _fileSystem.Directory.EnumerateDirectories(parentPath)
+                .Select(path => _fileSystem.Path.GetFileName(path))
+                // Folders named otherwise, eg. in uppercase by hand, were not created here and would not be found again by their name on every system
+                .Where(name => ShebratDataFolders.ToFolderName(_fileSystem, name) == name)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+        }
+        // Folders that cannot be listed hold no state to find
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     /// <param name="folders">The folders below the Profile's folders; a missing one makes the locations unavailable</param>

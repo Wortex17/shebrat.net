@@ -2,6 +2,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Shebrat.Core.Logging;
+using Shebrat.Core.Sessions;
 using Shebrat.Core.Settings;
 
 namespace Shebrat.SampleClient.CLI;
@@ -19,10 +20,11 @@ public class InteractiveShell
         return args.Contains(LongOption) || args.Contains(ShortOption);
     }
 
-    public InteractiveShell(Assembly hostAssembly, IShebratSettingsService settings)
+    public InteractiveShell(Assembly hostAssembly, IShebratSettingsService settings, IShebratSessionManager sessions)
     {
         _hostAssembly = hostAssembly;
         _settings = settings;
+        _sessions = sessions;
         _actions = new Dictionary<string, ShellAction>(StringComparer.OrdinalIgnoreCase);
         AddAction(new ShellAction(["quit", "exit", "q"], "", "Quits the program", (_, _) => Task.FromResult(false)));
         AddAction(new ShellAction(["help", "?"], "", "Lists the actions", Sync(_ => WriteHelp())));
@@ -32,6 +34,7 @@ public class InteractiveShell
         AddAction(new ShellAction(["settings.resolve"], "<key>", "Shows the value of a setting, whether it is declared, and the layers that define it", Sync(ResolveSetting)));
         var defaultLayerName = settings.GetSettingsLayerStack().DefaultWritableLayer?.LayerName ?? "the default layer";
         AddAction(new ShellAction(["settings.set"], SettingSetUsage, $"Sets a setting in {defaultLayerName} or the given layer. Type auto (default) reads the value as JSON if possible, otherwise as text; str always as text", Sync(SetSetting)));
+        AddAction(new ShellAction(["sessions.list"], "", "Lists the stored sessions of all Profiles, each Engine session with the Host sessions of its Profile below it", Sync(_ => ListSessions())));
         AddAction(new ShellAction(["settings.save"], "", "Saves the persistable layers, so their settings are loaded on the next start", async (arguments, cancellationToken) => { await SaveSettingsAsync(arguments, cancellationToken); return true; }));
     }
 
@@ -92,6 +95,7 @@ public class InteractiveShell
 
     private readonly Assembly _hostAssembly;
     private readonly IShebratSettingsService _settings;
+    private readonly IShebratSessionManager _sessions;
     private readonly Dictionary<string, ShellAction> _actions;
 
     /// <param name="Arguments">How to write the arguments, for the help</param>
@@ -183,6 +187,37 @@ public class InteractiveShell
             keyLayers.TryGetValue(key, out var layers) ? string.Join(" < ", layers.Select(layer => layer.LayerName)) : "-",
             DescribeDeclaration(key),
         }).ToList());
+    }
+
+    private void ListSessions()
+    {
+        var sessions = _sessions.DiscoverSessions();
+        if (sessions.EngineSessions.Count == 0)
+        {
+            Console.WriteLine("  No sessions are stored");
+            return;
+        }
+        var rows = new List<string[]>();
+        foreach (var engineSession in sessions.EngineSessions)
+        {
+            rows.Add(DescribeSession($"Profile {engineSession.ProfileName}", engineSession));
+            rows.AddRange(sessions.GetHostSessions(engineSession).Select(hostSession => DescribeSession($"  Host {hostSession.HostName}", hostSession)));
+        }
+        WriteTable("  ", ["Session", "Id", "Created", "Last started", "Current"], rows);
+        foreach (var session in sessions.EngineSessions.Concat<DiscoveredSessionBase>(sessions.HostSessions).Where(session => session.ReadError is not null))
+            Console.WriteLine($"  Unreadable: {session.ReadError}");
+    }
+
+    private static string[] DescribeSession(string name, DiscoveredSessionBase session)
+    {
+        if (session.Info is not { } info)
+            return [name, session.ReadError is null ? "(no session file)" : "(unreadable)", "-", "-", "-"];
+        return [name, info.Id.ToString(), FormatTime(info.CreatedAt), info.LastStartedAt is { } lastStartedAt ? FormatTime(lastStartedAt) : "-", YesNo(session.IsCurrent)];
+    }
+
+    private static string FormatTime(DateTimeOffset time)
+    {
+        return time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
     }
 
     private void WriteLayers()

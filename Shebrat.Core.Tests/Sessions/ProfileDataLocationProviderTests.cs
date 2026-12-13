@@ -28,6 +28,11 @@ public class ProfileDataLocationProviderTests
         return Path.Combine([ShebratDataFolders.GetUserStatePath(), .. parts]);
     }
 
+    private void CreateStateFolder(params string[] parts)
+    {
+        _fileSystem.Directory.CreateDirectory(UserStatePath(["testengine", "profiles", .. parts]));
+    }
+
     [Fact]
     public void Provider_MapsEngineLocationsIntoProfileFolders()
     {
@@ -68,6 +73,78 @@ public class ProfileDataLocationProviderTests
 
         Assert.NotEqual(defaultLocations.SessionFilePath, debugLocations.SessionFilePath);
         Assert.NotEqual(defaultLocations.SettingsFilePath, debugLocations.SettingsFilePath);
+    }
+
+    [Fact]
+    public void Provider_MapsLocationsOfOtherHosts()
+    {
+        Assert.True(CreateProvider().TryGetHostLocations(ProfileName, "Other.Host", out var locations));
+
+        Assert.Equal(UserStatePath("testengine", "profiles", "default", "hosts", "other.host", "session.json"), locations.SessionFilePath);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("bad/name")]
+    public void Provider_WithUnusableOtherHostName_MapsNothing(string hostName)
+    {
+        Assert.False(CreateProvider().TryGetHostLocations(ProfileName, hostName, out _));
+    }
+
+    [Fact]
+    public void Provider_WithoutState_FindsNoProfilesOrHosts()
+    {
+        var provider = CreateProvider();
+
+        Assert.Empty(provider.FindProfileNames());
+        Assert.Empty(provider.FindHostNames(ProfileName));
+    }
+
+    [Fact]
+    public void Provider_FindsProfilesWithStateFoldersSorted()
+    {
+        CreateStateFolder("default");
+        CreateStateFolder("debug");
+        _fileSystem.AddFile(UserStatePath("testengine", "profiles", "notes.txt"), new MockFileData(""));
+
+        Assert.Equal(["debug", "default"], CreateProvider().FindProfileNames());
+    }
+
+    [Fact]
+    public void Provider_FindsHostsWithStateFoldersOfTheProfileSorted()
+    {
+        CreateStateFolder("default", "hosts", "sample-server");
+        CreateStateFolder("default", "hosts", "sample-cli");
+        CreateStateFolder("debug", "hosts", "sample-other");
+        var provider = CreateProvider();
+
+        Assert.Equal(["sample-cli", "sample-server"], provider.FindHostNames("default"));
+        Assert.Equal(["sample-other"], provider.FindHostNames("debug"));
+        Assert.Empty(provider.FindHostNames("unknown"));
+    }
+
+    [Fact]
+    public void Provider_SkipsFoldersNotNamedAsItNamesThem()
+    {
+        CreateStateFolder("default");
+        CreateStateFolder("Upper");
+        CreateStateFolder("default", "hosts", "Upper.Host");
+
+        var provider = CreateProvider();
+
+        Assert.Equal(["default"], provider.FindProfileNames());
+        Assert.Empty(provider.FindHostNames("default"));
+    }
+
+    [Fact]
+    public void Provider_WithoutUsableEngineName_FindsNothing()
+    {
+        CreateStateFolder("default", "hosts", "testhost");
+
+        var provider = CreateProvider(engineName: null);
+
+        Assert.Empty(provider.FindProfileNames());
+        Assert.Empty(provider.FindHostNames("default"));
     }
 
     [Theory]
