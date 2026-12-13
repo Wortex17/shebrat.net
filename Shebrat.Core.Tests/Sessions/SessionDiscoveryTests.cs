@@ -195,7 +195,7 @@ public class SessionDiscoveryTests
     public void Discover_FolderWithoutSessionFile_FindsSessionWithoutInfo()
     {
         using var services = BuildServices();
-        _fileSystem.Directory.CreateDirectory(GetHostLocations(services, "default", "sample-server").StateFolderPath);
+        _fileSystem.Directory.CreateDirectory(GetHostLocations(services, "default", "sample-server").FolderPath);
 
         var sessions = services.GetRequiredService<IShebratSessionManager>().DiscoverSessions();
 

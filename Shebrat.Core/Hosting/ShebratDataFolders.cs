@@ -32,25 +32,13 @@ public static class ShebratDataFolders
     }
 
     /// <summary>
-    /// The data of the system user, eg. their settings: <c>%APPDATA%</c> on Windows, <c>$XDG_CONFIG_HOME</c> on Linux
+    /// The data of the system user, their settings as well as their sessions, kept on the machine:
+    /// <c>%LOCALAPPDATA%</c> on Windows, <c>$XDG_DATA_HOME</c> on Linux (default <c>~/.local/share</c>)
     /// </summary>
     public static string GetUserDataPath()
     {
-        return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-    }
-
-    /// <summary>
-    /// The state of the system user that stays on the machine, eg. their sessions: <c>%LOCALAPPDATA%</c> on Windows, <c>$XDG_STATE_HOME</c> on Linux
-    /// </summary>
-    public static string GetUserStatePath()
-    {
-        if (!OperatingSystem.IsLinux())
-            return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        // The XDG specification ignores relative paths, as does .NET for the other XDG folders
-        var stateHome = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-        if (!string.IsNullOrEmpty(stateHome) && Path.IsPathRooted(stateHome))
-            return stateHome;
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return string.IsNullOrEmpty(home) ? string.Empty : Path.Combine(home, ".local", "state");
+        // Settings and session state are kept together, as the line between them is blurry, eg. for the size of a window.
+        // Roaming would copy only the settings to other machines, without the sessions they belong with.
+        return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     }
 }

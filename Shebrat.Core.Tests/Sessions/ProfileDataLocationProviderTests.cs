@@ -23,14 +23,9 @@ public class ProfileDataLocationProviderTests
         return Path.Combine([ShebratDataFolders.GetUserDataPath(), .. parts]);
     }
 
-    private static string UserStatePath(params string[] parts)
-    {
-        return Path.Combine([ShebratDataFolders.GetUserStatePath(), .. parts]);
-    }
-
     private void CreateStateFolder(params string[] parts)
     {
-        _fileSystem.Directory.CreateDirectory(UserStatePath(["testengine", "profiles", .. parts]));
+        _fileSystem.Directory.CreateDirectory(UserDataPath(["testengine", "profiles", .. parts]));
     }
 
     [Fact]
@@ -38,10 +33,9 @@ public class ProfileDataLocationProviderTests
     {
         Assert.True(CreateProvider().TryGetEngineLocations(ProfileName, out var locations));
 
-        Assert.Equal(UserDataPath("testengine", "profiles", "default"), locations.DataFolderPath);
-        Assert.Equal(UserStatePath("testengine", "profiles", "default"), locations.StateFolderPath);
+        Assert.Equal(UserDataPath("testengine", "profiles", "default"), locations.FolderPath);
         Assert.Equal(UserDataPath("testengine", "profiles", "default", "settings.json"), locations.SettingsFilePath);
-        Assert.Equal(UserStatePath("testengine", "profiles", "default", "session.json"), locations.SessionFilePath);
+        Assert.Equal(UserDataPath("testengine", "profiles", "default", "session.json"), locations.SessionFilePath);
     }
 
     [Fact]
@@ -49,10 +43,9 @@ public class ProfileDataLocationProviderTests
     {
         Assert.True(CreateProvider().TryGetHostLocations(ProfileName, out var locations));
 
-        Assert.Equal(UserDataPath("testengine", "profiles", "default", "hosts", "testhost"), locations.DataFolderPath);
-        Assert.Equal(UserStatePath("testengine", "profiles", "default", "hosts", "testhost"), locations.StateFolderPath);
+        Assert.Equal(UserDataPath("testengine", "profiles", "default", "hosts", "testhost"), locations.FolderPath);
         Assert.Equal(UserDataPath("testengine", "profiles", "default", "hosts", "testhost", "settings.json"), locations.SettingsFilePath);
-        Assert.Equal(UserStatePath("testengine", "profiles", "default", "hosts", "testhost", "session.json"), locations.SessionFilePath);
+        Assert.Equal(UserDataPath("testengine", "profiles", "default", "hosts", "testhost", "session.json"), locations.SessionFilePath);
     }
 
     [Fact]
@@ -60,7 +53,7 @@ public class ProfileDataLocationProviderTests
     {
         Assert.True(CreateProvider("Sample.Host", "Sample-Engine").TryGetHostLocations("Debug", out var locations));
 
-        Assert.Equal(UserDataPath("sample-engine", "profiles", "debug", "hosts", "sample.host"), locations.DataFolderPath);
+        Assert.Equal(UserDataPath("sample-engine", "profiles", "debug", "hosts", "sample.host"), locations.FolderPath);
     }
 
     [Fact]
@@ -80,7 +73,7 @@ public class ProfileDataLocationProviderTests
     {
         Assert.True(CreateProvider().TryGetHostLocations(ProfileName, "Other.Host", out var locations));
 
-        Assert.Equal(UserStatePath("testengine", "profiles", "default", "hosts", "other.host", "session.json"), locations.SessionFilePath);
+        Assert.Equal(UserDataPath("testengine", "profiles", "default", "hosts", "other.host", "session.json"), locations.SessionFilePath);
     }
 
     [Theory]
@@ -105,7 +98,7 @@ public class ProfileDataLocationProviderTests
     {
         CreateStateFolder("default");
         CreateStateFolder("debug");
-        _fileSystem.AddFile(UserStatePath("testengine", "profiles", "notes.txt"), new MockFileData(""));
+        _fileSystem.AddFile(UserDataPath("testengine", "profiles", "notes.txt"), new MockFileData(""));
 
         Assert.Equal(["debug", "default"], CreateProvider().FindProfileNames());
     }

@@ -35,7 +35,7 @@ public class SessionTests
     private ProfileDataLocations CreateLocations(string folderName = "engine")
     {
         var folder = _fileSystem.Path.Combine(_fileSystem.Path.GetTempPath(), "session-tests", folderName);
-        return new ProfileDataLocations(folder, folder,
+        return new ProfileDataLocations(folder,
             _fileSystem.Path.Combine(folder, ShebratDataFolders.SettingsFileName), _fileSystem.Path.Combine(folder, ShebratDataFolders.SessionFileName));
     }
 
@@ -109,7 +109,7 @@ public class SessionTests
 
         await session.SaveAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal([locations.SessionFilePath], _fileSystem.Directory.GetFiles(locations.StateFolderPath));
+        Assert.Equal([locations.SessionFilePath], _fileSystem.Directory.GetFiles(locations.FolderPath));
     }
 
     [Theory]

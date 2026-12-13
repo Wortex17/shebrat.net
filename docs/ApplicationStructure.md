@@ -131,14 +131,15 @@ Read-only mode is also meant for debugging, eg. to look at a Profile without cha
 |--------------|----------------------------------------------------------------|
 | HostPackage  | `<folder of the executable>\settings.json`                     |
 | EngineSystem | `%ProgramData%\<engine>\settings.json`                         |
-| EngineUser   | `%APPDATA%\<engine>\settings.json`                             |
+| EngineUser   | `%LOCALAPPDATA%\<engine>\settings.json`                        |
 | HostSystem   | `%ProgramData%\<engine>\hosts\<host>\settings.json`            |
-| HostUser     | `%APPDATA%\<engine>\hosts\<host>\settings.json`                |
-| EngineProfile | `%APPDATA%\<engine>\profiles\<profile>\settings.json`          |
-| HostProfile  | `%APPDATA%\<engine>\profiles\<profile>\hosts\<host>\settings.json` |
+| HostUser     | `%LOCALAPPDATA%\<engine>\hosts\<host>\settings.json`           |
+| EngineProfile | `%LOCALAPPDATA%\<engine>\profiles\<profile>\settings.json`    |
+| HostProfile  | `%LOCALAPPDATA%\<engine>\profiles\<profile>\hosts\<host>\settings.json` |
 
-Caches and session state stay on the machine:
-the EngineSession in `%LOCALAPPDATA%\<engine>\profiles\<profile>\`, the HostSession in `%LOCALAPPDATA%\<engine>\profiles\<profile>\hosts\<host>\`.
+The data of the HostUser stays on the machine and does not roam, as the line between a setting and session state is blurry, eg. for the size of a window.
+A Profile keeps its settings, sessions and caches together:
+the EngineSession next to the EngineProfile layer, the HostSession next to the HostProfile layer.
 
 ### Linux
 
@@ -146,15 +147,14 @@ the EngineSession in `%LOCALAPPDATA%\<engine>\profiles\<profile>\`, the HostSess
 |--------------|-------------------------------------------------------------------------------------------------|
 | HostPackage  | `<folder of the executable>/settings.json`, or `/usr/share/<engine>/hosts/<host>/settings.json` when installed by a distribution package |
 | EngineSystem | `/etc/<engine>/settings.json`                                                                   |
-| EngineUser   | `$XDG_CONFIG_HOME/<engine>/settings.json` (default `~/.config/<engine>/`)                        |
+| EngineUser   | `$XDG_DATA_HOME/<engine>/settings.json` (default `~/.local/share/<engine>/`)                     |
 | HostSystem   | `/etc/<engine>/hosts/<host>/settings.json`                                                      |
-| HostUser     | `$XDG_CONFIG_HOME/<engine>/hosts/<host>/settings.json`                                          |
-| EngineProfile | `$XDG_CONFIG_HOME/<engine>/profiles/<profile>/settings.json`                                   |
-| HostProfile  | `$XDG_CONFIG_HOME/<engine>/profiles/<profile>/hosts/<host>/settings.json`                       |
+| HostUser     | `$XDG_DATA_HOME/<engine>/hosts/<host>/settings.json`                                            |
+| EngineProfile | `$XDG_DATA_HOME/<engine>/profiles/<profile>/settings.json`                                     |
+| HostProfile  | `$XDG_DATA_HOME/<engine>/profiles/<profile>/hosts/<host>/settings.json`                         |
 
-Session state goes to `$XDG_STATE_HOME/<engine>/profiles/<profile>/` (default `~/.local/state/`):
-the EngineSession in that folder, the HostSession in its `hosts/<host>/`.
-Caches go to `$XDG_CACHE_HOME/<engine>/profiles/<profile>/` (default `~/.cache/`) in the same way.
+As on Windows, a Profile keeps its settings, sessions and caches together:
+the EngineSession next to the EngineProfile layer, the HostSession next to the HostProfile layer.
 
 ### Permissions
 

@@ -8,11 +8,11 @@ namespace Shebrat.Core.Sessions;
 /// <summary>
 /// Keeps the data of the Profiles as <c>docs/ApplicationStructure.md</c> describes:
 /// <list type="bullet">
-/// <item>For all Hosts of the Engine in <c>&lt;user data&gt;/&lt;engine&gt;/profiles/&lt;profile&gt;/</c> and <c>&lt;user state&gt;/&lt;engine&gt;/profiles/&lt;profile&gt;/</c></item>
-/// <item>For the running Host in the <c>hosts/&lt;host&gt;/</c> folders below them</item>
+/// <item>For all Hosts of the Engine in <c>&lt;user data&gt;/&lt;engine&gt;/profiles/&lt;profile&gt;/</c></item>
+/// <item>For the running Host in the <c>hosts/&lt;host&gt;/</c> folder below it</item>
 /// </list>
-/// The settings are kept in the data folders, the sessions in the state folders and the lock of the Profile in its state folder for all Hosts;
-/// see <see cref="ShebratDataFolders"/> for the folders and files.
+/// Each folder keeps the settings and the session together; the lock of the Profile is in its folder for all Hosts.
+/// See <see cref="ShebratDataFolders"/> for the folders and files.
 /// The Host is named by <see cref="IHostEnvironment.ApplicationName"/>; the names of the Engine, the Host and the Profile are lowercase in paths,
 /// so the names that are found are the lowercase ones.
 /// </summary>
@@ -25,7 +25,6 @@ public class ProfileDataLocationProviderService : IProfileDataLocationProviderSe
         _engineFolderName = ShebratDataFolders.ToFolderName(fileSystem, engineName);
         _hostFolderName = ShebratDataFolders.ToFolderName(fileSystem, hostEnvironment.ApplicationName);
         _userDataPath = ShebratDataFolders.GetUserDataPath();
-        _userStatePath = ShebratDataFolders.GetUserStatePath();
     }
 
     public bool TryGetEngineLocations(string profileName, [NotNullWhen(true)] out ProfileDataLocations? locations)
@@ -50,23 +49,23 @@ public class ProfileDataLocationProviderService : IProfileDataLocationProviderSe
     public bool TryGetLockFilePath(string profileName, [NotNullWhen(true)] out string? lockFilePath)
     {
         lockFilePath = TryGetEngineLocations(profileName, out var locations)
-            ? _fileSystem.Path.Combine(locations.StateFolderPath, ShebratDataFolders.ProfileLockFileName)
+            ? _fileSystem.Path.Combine(locations.FolderPath, ShebratDataFolders.ProfileLockFileName)
             : null;
         return lockFilePath is not null;
     }
 
     public IReadOnlyList<string> FindProfileNames()
     {
-        if (string.IsNullOrEmpty(_userStatePath) || _engineFolderName is null)
+        if (string.IsNullOrEmpty(_userDataPath) || _engineFolderName is null)
             return [];
-        return FindFolderNames(_fileSystem.Path.Combine(_userStatePath, _engineFolderName, ShebratDataFolders.ProfilesFolderName));
+        return FindFolderNames(_fileSystem.Path.Combine(_userDataPath, _engineFolderName, ShebratDataFolders.ProfilesFolderName));
     }
 
     public IReadOnlyList<string> FindHostNames(string profileName)
     {
         if (!TryGetEngineLocations(profileName, out var locations))
             return [];
-        return FindFolderNames(_fileSystem.Path.Combine(locations.StateFolderPath, ShebratDataFolders.HostsFolderName));
+        return FindFolderNames(_fileSystem.Path.Combine(locations.FolderPath, ShebratDataFolders.HostsFolderName));
     }
 
     /// <returns>The sorted names of the folders in <paramref name="parentPath"/> that are written as this service names folders</returns>
@@ -83,7 +82,7 @@ public class ProfileDataLocationProviderService : IProfileDataLocationProviderSe
                 .Order(StringComparer.Ordinal)
                 .ToList();
         }
-        // Folders that cannot be listed hold no state to find
+        // Folders that cannot be listed hold no data to find
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return [];
@@ -95,23 +94,18 @@ public class ProfileDataLocationProviderService : IProfileDataLocationProviderSe
     {
         ArgumentNullException.ThrowIfNull(profileName);
         var profileFolderName = ShebratDataFolders.ToFolderName(_fileSystem, profileName);
-        if (string.IsNullOrEmpty(_userDataPath) || string.IsNullOrEmpty(_userStatePath)
-            || _engineFolderName is null || profileFolderName is null || folders.Any(folder => folder is null))
+        if (string.IsNullOrEmpty(_userDataPath) || _engineFolderName is null || profileFolderName is null || folders.Any(folder => folder is null))
             return null;
 
-        string[] profileFolders = [_engineFolderName, ShebratDataFolders.ProfilesFolderName, profileFolderName, .. folders!];
-        var dataFolderPath = _fileSystem.Path.Combine([_userDataPath, .. profileFolders]);
-        var stateFolderPath = _fileSystem.Path.Combine([_userStatePath, .. profileFolders]);
+        var folderPath = _fileSystem.Path.Combine([_userDataPath, _engineFolderName, ShebratDataFolders.ProfilesFolderName, profileFolderName, .. folders!]);
         return new ProfileDataLocations(
-            dataFolderPath,
-            stateFolderPath,
-            _fileSystem.Path.Combine(dataFolderPath, ShebratDataFolders.SettingsFileName),
-            _fileSystem.Path.Combine(stateFolderPath, ShebratDataFolders.SessionFileName));
+            folderPath,
+            _fileSystem.Path.Combine(folderPath, ShebratDataFolders.SettingsFileName),
+            _fileSystem.Path.Combine(folderPath, ShebratDataFolders.SessionFileName));
     }
 
     private readonly IFileSystem _fileSystem;
     private readonly string? _engineFolderName;
     private readonly string? _hostFolderName;
     private readonly string _userDataPath;
-    private readonly string _userStatePath;
 }

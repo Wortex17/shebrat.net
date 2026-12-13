@@ -32,13 +32,13 @@ public interface IProfileDataLocationProviderService
     public bool TryGetLockFilePath(string profileName, [NotNullWhen(true)] out string? lockFilePath);
 
     /// <summary>
-    /// Finds the Profiles that keep state, eg. their sessions
+    /// Finds the Profiles that keep data, eg. their settings or sessions
     /// </summary>
     /// <returns>The names of the Profiles, sorted</returns>
     public IReadOnlyList<string> FindProfileNames();
 
     /// <summary>
-    /// Finds the Hosts that keep state in the Profile, eg. their sessions
+    /// Finds the Hosts that keep data in the Profile, eg. their settings or sessions
     /// </summary>
     /// <returns>The names of the Hosts, sorted</returns>
     public IReadOnlyList<string> FindHostNames(string profileName);

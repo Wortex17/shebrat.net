@@ -29,8 +29,8 @@ public sealed record DiscoveredHostSession(string ProfileName, string HostName, 
 /// The persisted sessions found by <see cref="IShebratSessionManager.DiscoverSessions"/>.
 /// A Host session belongs to the Engine session of the same <see cref="DiscoveredSessionBase.ProfileName"/>.
 /// </summary>
-/// <param name="EngineSessions">One per Profile that keeps state, sorted by Profile</param>
-/// <param name="HostSessions">One per Host that keeps state in a Profile, sorted by Profile and Host</param>
+/// <param name="EngineSessions">One per Profile that keeps data, sorted by Profile</param>
+/// <param name="HostSessions">One per Host that keeps data in a Profile, sorted by Profile and Host</param>
 public sealed record DiscoveredSessions(IReadOnlyList<DiscoveredEngineSession> EngineSessions, IReadOnlyList<DiscoveredHostSession> HostSessions)
 {
     /// <returns>The Host sessions in the Profile of <paramref name="engineSession"/>, sorted by Host</returns>

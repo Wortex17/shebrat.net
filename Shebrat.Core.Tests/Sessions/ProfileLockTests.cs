@@ -55,7 +55,7 @@ public sealed class ProfileLockTests : IDisposable
         private ProfileDataLocations CreateLocations(params string[] folders)
         {
             var folderPath = fileSystem.Path.Combine([rootPath, .. folders]);
-            return new ProfileDataLocations(folderPath, folderPath,
+            return new ProfileDataLocations(folderPath,
                 fileSystem.Path.Combine(folderPath, ShebratDataFolders.SettingsFileName), fileSystem.Path.Combine(folderPath, ShebratDataFolders.SessionFileName));
         }
     }
@@ -266,7 +266,7 @@ public sealed class ProfileLockTests : IDisposable
         Assert.True(provider.TryGetLockFilePath(ProfileName, out var lockFilePath));
         Assert.True(provider.TryGetEngineLocations(ProfileName, out var locations));
 
-        Assert.Equal(Path.Combine(locations.StateFolderPath, "profile.lock"), lockFilePath);
+        Assert.Equal(Path.Combine(locations.FolderPath, "profile.lock"), lockFilePath);
         Assert.False(new ProfileDataLocationProviderService(_fileSystem, new HostingEnvironment { ApplicationName = HostName }, null)
             .TryGetLockFilePath(ProfileName, out _));
     }

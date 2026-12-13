@@ -611,11 +611,11 @@ public class SettingsPersistenceTests
 
     [Theory]
     [InlineData(DefaultSettingLayerNames.EngineSystem, Environment.SpecialFolder.CommonApplicationData, new string[0])]
-    [InlineData(DefaultSettingLayerNames.EngineUser, Environment.SpecialFolder.ApplicationData, new string[0])]
+    [InlineData(DefaultSettingLayerNames.EngineUser, Environment.SpecialFolder.LocalApplicationData, new string[0])]
     [InlineData(DefaultSettingLayerNames.HostSystem, Environment.SpecialFolder.CommonApplicationData, new[] { "hosts", HostFolderName })]
-    [InlineData(DefaultSettingLayerNames.HostUser, Environment.SpecialFolder.ApplicationData, new[] { "hosts", HostFolderName })]
-    [InlineData(DefaultSettingLayerNames.EngineProfile, Environment.SpecialFolder.ApplicationData, new[] { "profiles", "default" })]
-    [InlineData(DefaultSettingLayerNames.HostProfile, Environment.SpecialFolder.ApplicationData, new[] { "profiles", "default", "hosts", HostFolderName })]
+    [InlineData(DefaultSettingLayerNames.HostUser, Environment.SpecialFolder.LocalApplicationData, new[] { "hosts", HostFolderName })]
+    [InlineData(DefaultSettingLayerNames.EngineProfile, Environment.SpecialFolder.LocalApplicationData, new[] { "profiles", "default" })]
+    [InlineData(DefaultSettingLayerNames.HostProfile, Environment.SpecialFolder.LocalApplicationData, new[] { "profiles", "default", "hosts", HostFolderName })]
     public void Locator_MapsStoredLayers(string layerName, Environment.SpecialFolder folder, string[] parts)
     {
         Assert.True(CreateLocator().TryGetLayerFilePath(layerName, out var filePath));
@@ -681,7 +681,7 @@ public class SettingsPersistenceTests
 
         Assert.True(locator.TryGetLayerFilePath(DefaultSettingLayerNames.HostProfile, out var filePath));
 
-        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "sample-engine", "profiles", "default", "hosts", "sample.host", "settings.json"), filePath);
     }
 
@@ -693,7 +693,7 @@ public class SettingsPersistenceTests
 
         Assert.True(service.TryCreatePersistor(DefaultSettingLayerNames.HostUser, out var persistor));
 
-        Assert.Equal(ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostFolderName), Assert.IsType<JsonFileSettingsPersistor>(persistor).FilePath);
+        Assert.Equal(ExpectedPath(Environment.SpecialFolder.LocalApplicationData, "hosts", HostFolderName), Assert.IsType<JsonFileSettingsPersistor>(persistor).FilePath);
     }
 
     [Fact]
@@ -726,7 +726,7 @@ public class SettingsPersistenceTests
     [Fact]
     public async Task DefaultSetup_LoadsAndSavesStoredLayers()
     {
-        var hostUserPath = ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostFolderName);
+        var hostUserPath = ExpectedPath(Environment.SpecialFolder.LocalApplicationData, "hosts", HostFolderName);
         _fileSystem.AddFile(hostUserPath, new MockFileData("""{ "theme": "dark" }"""));
         var persistorService = new SettingsPersistorService(_fileSystem, CreateLocator());
 
@@ -744,7 +744,7 @@ public class SettingsPersistenceTests
     [Fact]
     public async Task DefaultSetup_MalformedFile_LeavesLayerEmptyAndUnpersisted()
     {
-        var hostUserPath = ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostFolderName);
+        var hostUserPath = ExpectedPath(Environment.SpecialFolder.LocalApplicationData, "hosts", HostFolderName);
         _fileSystem.AddFile(hostUserPath, new MockFileData("not json"));
 
         var stack = DefaultSettingLayerSetup.CreateStack([], new SettingsPersistorService(_fileSystem, CreateLocator()), out _, out var persistenceErrors);
@@ -760,7 +760,7 @@ public class SettingsPersistenceTests
     [Fact]
     public void Service_LoadsStoredSettings_ThroughRegisteredFileSystem()
     {
-        _fileSystem.AddFile(ExpectedPath(Environment.SpecialFolder.ApplicationData), new MockFileData("""{ "shared": 1 }"""));
+        _fileSystem.AddFile(ExpectedPath(Environment.SpecialFolder.LocalApplicationData), new MockFileData("""{ "shared": 1 }"""));
         using var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IFileSystem>(_fileSystem)
@@ -790,7 +790,7 @@ public class SettingsPersistenceTests
             await settings.SaveAsync(TestContext.Current.CancellationToken);
         }
 
-        Assert.True(_fileSystem.File.Exists(ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostFolderName)));
+        Assert.True(_fileSystem.File.Exists(ExpectedPath(Environment.SpecialFolder.LocalApplicationData, "hosts", HostFolderName)));
         using var reloadedServices = BuildServices();
         var reloaded = reloadedServices.GetRequiredService<IShebratSettingsService>();
         Assert.Equal(1, reloaded.GetOrDefaultSettingValue("key", 0));
