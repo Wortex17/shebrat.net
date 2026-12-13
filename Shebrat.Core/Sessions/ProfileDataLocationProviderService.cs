@@ -12,6 +12,7 @@ namespace Shebrat.Core.Sessions;
 /// <item>For the running Host in the <c>hosts/&lt;host&gt;/</c> folder below it</item>
 /// </list>
 /// Each folder keeps the settings and the session together; the lock of the Profile is in its folder for all Hosts.
+/// The state of the Host across its Profiles is kept in <c>&lt;user data&gt;/&lt;engine&gt;/hosts/&lt;host&gt;/</c>.
 /// See <see cref="ShebratDataFolders"/> for the folders and files.
 /// The Host is named by <see cref="IHostEnvironment.ApplicationName"/>; the names of the Engine, the Host and the Profile are lowercase in paths,
 /// so the names that are found are the lowercase ones.
@@ -52,6 +53,15 @@ public class ProfileDataLocationProviderService : IProfileDataLocationProviderSe
             ? _fileSystem.Path.Combine(locations.FolderPath, ShebratDataFolders.ProfileLockFileName)
             : null;
         return lockFilePath is not null;
+    }
+
+    public bool TryGetHostStateFilePath([NotNullWhen(true)] out string? filePath)
+    {
+        // Beside the settings of the HostUser layer, as it belongs to the Host and not to one of its Profiles
+        filePath = string.IsNullOrEmpty(_userDataPath) || _engineFolderName is null || _hostFolderName is null
+            ? null
+            : _fileSystem.Path.Combine(_userDataPath, _engineFolderName, ShebratDataFolders.HostsFolderName, _hostFolderName, ShebratDataFolders.HostStateFileName);
+        return filePath is not null;
     }
 
     public IReadOnlyList<string> FindProfileNames()

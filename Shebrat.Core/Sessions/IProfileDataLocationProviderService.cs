@@ -32,6 +32,12 @@ public interface IProfileDataLocationProviderService
     public bool TryGetLockFilePath(string profileName, [NotNullWhen(true)] out string? lockFilePath);
 
     /// <summary>
+    /// The file of the running Host's state across its Profiles, eg. the Profile it ran in last; see <see cref="PersistedHostState"/>
+    /// </summary>
+    /// <returns><c>false</c> if the Host has no place to keep its data</returns>
+    public bool TryGetHostStateFilePath([NotNullWhen(true)] out string? filePath);
+
+    /// <summary>
     /// Finds the Profiles that keep data, eg. their settings or sessions
     /// </summary>
     /// <returns>The names of the Profiles, sorted</returns>

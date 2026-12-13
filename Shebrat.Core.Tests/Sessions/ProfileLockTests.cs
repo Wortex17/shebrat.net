@@ -42,6 +42,12 @@ public sealed class ProfileLockTests : IDisposable
             return true;
         }
 
+        public bool TryGetHostStateFilePath([NotNullWhen(true)] out string? filePath)
+        {
+            filePath = fileSystem.Path.Combine(rootPath, ShebratDataFolders.HostStateFileName);
+            return true;
+        }
+
         public IReadOnlyList<string> FindProfileNames()
         {
             return [];
@@ -86,6 +92,12 @@ public sealed class ProfileLockTests : IDisposable
         public bool TryGetLockFilePath(string profileName, [NotNullWhen(true)] out string? lockFilePath)
         {
             lockFilePath = null;
+            return false;
+        }
+
+        public bool TryGetHostStateFilePath([NotNullWhen(true)] out string? filePath)
+        {
+            filePath = null;
             return false;
         }
 

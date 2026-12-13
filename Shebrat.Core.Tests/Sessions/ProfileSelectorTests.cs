@@ -45,16 +45,49 @@ public class ProfileSelectorTests
 
     private string SelectProfileName(string[] args, string? environmentVariable = EnvironmentVariable)
     {
-        return new LaunchProfileSelectorService(_fileSystem, _logger, args, environmentVariable, name => _environment.GetValueOrDefault(name))
+        return new LaunchProfileSelectorService(_fileSystem, _logger, null, args, environmentVariable, name => _environment.GetValueOrDefault(name))
             .SelectProfileName();
     }
 
-    private ServiceProvider BuildServices(string[] args, ShebratHostSettings settings)
+    private ProfileDataLocationProviderService CreateLocationProvider(string hostName = HostName, string? engineName = EngineName)
+    {
+        return new ProfileDataLocationProviderService(_fileSystem, new HostingEnvironment { ApplicationName = hostName }, engineName);
+    }
+
+    private string SelectProfileNameWithLocations(string[] args)
+    {
+        return new LaunchProfileSelectorService(_fileSystem, _logger, CreateLocationProvider(), args, EnvironmentVariable,
+            name => _environment.GetValueOrDefault(name)).SelectProfileName();
+    }
+
+    private string GetHostStateFilePath(string hostName = HostName)
+    {
+        Assert.True(CreateLocationProvider(hostName).TryGetHostStateFilePath(out var filePath));
+        return filePath;
+    }
+
+    private void WriteHostStateFile(string json)
+    {
+        _fileSystem.AddFile(GetHostStateFilePath(), new MockFileData(json));
+    }
+
+    private void CreateProfileFolder(string profileName)
+    {
+        Assert.True(CreateLocationProvider().TryGetEngineLocations(profileName, out var locations));
+        _fileSystem.Directory.CreateDirectory(locations.FolderPath);
+    }
+
+    private string? ReadLastProfileName(string hostName = HostName)
+    {
+        return PersistedHostStateFile.TryRead(_fileSystem, GetHostStateFilePath(hostName), out var state) ? state.LastProfileName : null;
+    }
+
+    private ServiceProvider BuildServices(string[] args, ShebratHostSettings settings, string hostName = HostName)
     {
         return new ServiceCollection()
             .AddLogging()
             .AddSingleton<IFileSystem>(_fileSystem)
-            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = hostName })
             .AddShebratSettingsSetup(args, settings)
             .AddShebratSessionSetup(args, settings)
             .BuildServiceProvider();
@@ -216,6 +249,242 @@ public class ProfileSelectorTests
 
         var warning = Assert.Single(_logger.Warnings);
         Assert.Contains(EnvironmentVariable, warning);
+    }
+
+    [Fact]
+    public void Selector_Last_ChoosesRecordedProfile()
+    {
+        WriteHostStateFile("""{ "lastProfileName": "debug" }""");
+
+        Assert.Equal("debug", SelectProfileNameWithLocations(["--profile", ":last"]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Theory]
+    [InlineData("--profile", ":LAST")]
+    [InlineData("--profile=:last")]
+    public void Selector_Last_WorksInEveryForm(params string[] args)
+    {
+        WriteHostStateFile("""{ "lastProfileName": "debug" }""");
+
+        Assert.Equal("debug", SelectProfileNameWithLocations(args));
+    }
+
+    [Fact]
+    public void Selector_Last_ByEnvironmentVariable()
+    {
+        WriteHostStateFile("""{ "lastProfileName": "debug" }""");
+        _environment[EnvironmentVariable] = ":last";
+
+        Assert.Equal("debug", SelectProfileNameWithLocations([]));
+    }
+
+    [Fact]
+    public void Selector_Last_LowercasesRecordedName()
+    {
+        WriteHostStateFile("""{ "lastProfileName": "Debug" }""");
+
+        Assert.Equal("debug", SelectProfileNameWithLocations(["--profile", ":last"]));
+    }
+
+    [Fact]
+    public void Selector_Last_WithoutRecord_IsSkipped()
+    {
+        Assert.Equal("first", SelectProfileNameWithLocations(["--profile", "first", "--profile", ":last"]));
+
+        var warning = Assert.Single(_logger.Warnings);
+        Assert.Contains("has not run in one yet", warning);
+    }
+
+    [Fact]
+    public void Selector_Last_WithoutRecordedName_IsSkipped()
+    {
+        WriteHostStateFile("{}");
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", ":last"]));
+
+        Assert.Contains("has not run in one yet", Assert.Single(_logger.Warnings));
+    }
+
+    [Fact]
+    public void Selector_Last_WithInvalidFile_IsSkipped()
+    {
+        WriteHostStateFile("not json");
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", ":last"]));
+
+        Assert.Contains("cannot read the last Profile", Assert.Single(_logger.Warnings));
+    }
+
+    [Theory]
+    [InlineData("bad/name")]
+    [InlineData(":auto")]
+    [InlineData(" ")]
+    public void Selector_Last_WithUnusableRecordedName_IsSkipped(string recordedName)
+    {
+        WriteHostStateFile($$"""{ "lastProfileName": "{{recordedName}}" }""");
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", ":last"]));
+
+        Assert.Contains("which cannot name a Profile", Assert.Single(_logger.Warnings));
+    }
+
+    [Fact]
+    public void Selector_Last_WithoutLocations_IsSkipped()
+    {
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName(["--profile", ":last"]));
+
+        Assert.Contains("has no place to keep it", Assert.Single(_logger.Warnings));
+    }
+
+    [Theory]
+    [InlineData(":auto")]
+    [InlineData(":AUTO")]
+    public void Selector_Auto_ChoosesDefault(string selector)
+    {
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName(["--profile", selector]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Fact]
+    public void Selector_Auto_DropsEarlierOption()
+    {
+        _environment[EnvironmentVariable] = "fromenvironment";
+
+        Assert.Equal("fromenvironment", SelectProfileName(["--profile", "fromoption", "--profile=:auto"]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Fact]
+    public void Selector_Auto_IsOverriddenByLaterOption()
+    {
+        Assert.Equal("later", SelectProfileName(["--profile", ":auto", "--profile", "later"]));
+    }
+
+    [Fact]
+    public void Selector_Auto_ByEnvironmentVariable_ChoosesDefault()
+    {
+        _environment[EnvironmentVariable] = ":auto";
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName([]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Theory]
+    [InlineData(":bogus")]
+    [InlineData(":")]
+    [InlineData("::last")]
+    public void Selector_UnknownSelector_IsSkipped(string selector)
+    {
+        Assert.Equal("first", SelectProfileName(["--profile", "first", "--profile", selector]));
+
+        Assert.Contains("is no known selector", Assert.Single(_logger.Warnings));
+    }
+
+    [Fact]
+    public void Selector_UnknownSelectorInEnvironmentVariable_IsSkipped()
+    {
+        _environment[EnvironmentVariable] = ":bogus";
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName([]));
+
+        var warning = Assert.Single(_logger.Warnings);
+        Assert.Contains(EnvironmentVariable, warning);
+        Assert.Contains("is no known selector", warning);
+    }
+
+    [Fact]
+    public void Selector_ReservedNameOfNewProfile_IsSkipped()
+    {
+        Assert.Equal("first", SelectProfileNameWithLocations(["--profile", "first", "--profile", ".new"]));
+
+        Assert.Contains("cannot name a new Profile", Assert.Single(_logger.Warnings));
+    }
+
+    [Fact]
+    public void Selector_ReservedNameWithoutLocations_IsSkipped()
+    {
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName(["--profile", ".new"]));
+
+        Assert.Contains("cannot name a new Profile", Assert.Single(_logger.Warnings));
+    }
+
+    [Fact]
+    public void Selector_ReservedNameInEnvironmentVariable_IsSkipped()
+    {
+        _environment[EnvironmentVariable] = ".new";
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations([]));
+
+        Assert.Contains("cannot name a new Profile", Assert.Single(_logger.Warnings));
+    }
+
+    [Theory]
+    [InlineData(".existing")]
+    [InlineData(".Existing")]
+    public void Selector_ReservedNameOfExistingProfile_ChoosesIt(string name)
+    {
+        CreateProfileFolder(".existing");
+
+        Assert.Equal(".existing", SelectProfileNameWithLocations(["--profile", name]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Fact]
+    public void Selector_NameWithReservedCharacterInside_IsChosen()
+    {
+        Assert.Equal("my.profile", SelectProfileNameWithLocations(["--profile", "my.profile"]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Fact]
+    public async Task Setup_RecordsProfileAsLastOnStart()
+    {
+        using var services = BuildServices(["--profile", "debug"], new ShebratHostSettings(EngineName));
+        var manager = services.GetRequiredService<IShebratSessionManager>();
+
+        Assert.Null(ReadLastProfileName());
+        await manager.StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("debug", ReadLastProfileName());
+        await manager.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Setup_LastContinuesProfileOfEarlierRun()
+    {
+        using (var earlierServices = BuildServices(["--profile", "debug"], new ShebratHostSettings(EngineName)))
+        {
+            var earlierManager = earlierServices.GetRequiredService<IShebratSessionManager>();
+            await earlierManager.StartAsync(TestContext.Current.CancellationToken);
+            await earlierManager.StopAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var services = BuildServices(["--profile", ":last"], new ShebratHostSettings(EngineName));
+
+        Assert.Equal("debug", services.GetRequiredService<IShebratSessionManager>().HostRuntimeSession.EngineSession.ProfileName);
+    }
+
+    [Fact]
+    public async Task Setup_RecordsLastProfilePerHost()
+    {
+        using (var services = BuildServices(["--profile", "first"], new ShebratHostSettings(EngineName), "FirstHost"))
+            await services.GetRequiredService<IShebratSessionManager>().StartAsync(TestContext.Current.CancellationToken);
+        using (var services = BuildServices(["--profile", "second"], new ShebratHostSettings(EngineName), "SecondHost"))
+            await services.GetRequiredService<IShebratSessionManager>().StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("first", ReadLastProfileName("FirstHost"));
+        Assert.Equal("second", ReadLastProfileName("SecondHost"));
+    }
+
+    [Fact]
+    public async Task Setup_WithoutUsableEngineName_RecordsNothing()
+    {
+        using var services = BuildServices(["--profile", "debug"], new ShebratHostSettings("bad/name"));
+
+        await services.GetRequiredService<IShebratSessionManager>().StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(_fileSystem.AllFiles, filePath => filePath.EndsWith(ShebratDataFolders.HostStateFileName));
     }
 
     [Fact]

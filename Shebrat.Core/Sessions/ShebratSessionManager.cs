@@ -6,6 +6,7 @@ namespace Shebrat.Core.Sessions;
 
 /// <summary>
 /// Creates the sessions and stores the persistable ones when the host starts and stops, and finds the stored sessions of all Profiles.
+/// On start, it records the Profile as the last one of the Host.
 /// The Profile stays locked until the host stops or the manager is disposed.
 /// </summary>
 public class ShebratSessionManager : IShebratSessionManager, IDisposable
@@ -60,6 +61,7 @@ public class ShebratSessionManager : IShebratSessionManager, IDisposable
         session.EngineSession.MarkStarted(startedAt);
         session.HostSession.MarkStarted(startedAt);
         await SaveSessionsAsync(cancellationToken);
+        await SaveLastProfileAsync(cancellationToken);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
@@ -141,6 +143,26 @@ public class ShebratSessionManager : IShebratSessionManager, IDisposable
             {
                 _logger.LogWarning(exception, "Could not store the session {SessionId} in {SessionFilePath}", session.Id, session.Locations?.SessionFilePath);
             }
+        }
+    }
+
+    /// <summary>
+    /// Records the Profile as the last one of the Host, so <see cref="LaunchProfileSelectorService.LastProfileSelector"/> can choose it again
+    /// </summary>
+    private async Task SaveLastProfileAsync(CancellationToken cancellationToken)
+    {
+        var engineSession = HostRuntimeSession.EngineSession;
+        // A Profile that keeps no data could not be continued, so it is not recorded
+        if (!engineSession.IsPersistable || _locationProvider is null || !_locationProvider.TryGetHostStateFilePath(out var filePath))
+            return;
+        try
+        {
+            await PersistedHostStateFile.WriteAsync(_fileSystem, filePath, new PersistedHostState(engineSession.ProfileName), cancellationToken);
+        }
+        // The run goes on; the next one just finds the Profile recorded before
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "Could not record the Profile {ProfileName} as the last one of the Host in {FilePath}", engineSession.ProfileName, filePath);
         }
     }
 

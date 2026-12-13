@@ -12,6 +12,7 @@ public static class ShebratDataFolders
     public const string SettingsFileName = "settings.json";
     public const string SessionFileName = "session.json";
     public const string ProfileLockFileName = "profile.lock";
+    public const string HostStateFileName = "host-state.json";
 
     /// <returns>The lowercase name, or <c>null</c> if it cannot name a folder</returns>
     public static string? ToFolderName(IFileSystem fileSystem, string? name)

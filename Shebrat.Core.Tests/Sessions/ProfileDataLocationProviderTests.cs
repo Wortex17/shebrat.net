@@ -49,6 +49,24 @@ public class ProfileDataLocationProviderTests
     }
 
     [Fact]
+    public void Provider_MapsHostStateBesideHostUserSettings()
+    {
+        Assert.True(CreateProvider("Sample.Host", "Sample-Engine").TryGetHostStateFilePath(out var filePath));
+
+        Assert.Equal(UserDataPath("sample-engine", "hosts", "sample.host", "host-state.json"), filePath);
+    }
+
+    [Theory]
+    [InlineData(HostName, null)]
+    [InlineData(HostName, "bad/name")]
+    [InlineData("bad/name", EngineName)]
+    public void Provider_WithoutUsableNames_MapsNoHostState(string hostName, string? engineName)
+    {
+        Assert.False(CreateProvider(hostName, engineName).TryGetHostStateFilePath(out var filePath));
+        Assert.Null(filePath);
+    }
+
+    [Fact]
     public void Provider_UsesLowercaseNames()
     {
         Assert.True(CreateProvider("Sample.Host", "Sample-Engine").TryGetHostLocations("Debug", out var locations));

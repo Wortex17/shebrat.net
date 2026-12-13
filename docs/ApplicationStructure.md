@@ -95,7 +95,7 @@ This works like the profiles of Firefox, which hold almost all settings:
 
 * Settings are saved to the Profile layers by default.
 * The `EngineUser` and `HostUser` layers hold the defaults for all Profiles of the HostUser.
-  As they are independent of the Profiles, they also hold settings like which Profile to open, eg. the last one used.
+  As they are independent of the Profiles, they also hold settings like which Profile to open.
 
 ### Choosing the Profile
 
@@ -104,6 +104,14 @@ The launch may choose it, by a command line argument or an environment variable.
 The argument is `--profile <name>` or `--profile=<name>`; the environment variable is named by the Host, if at all, and the argument overrides it.
 
 A Profile that does not exist yet is created on its first use.
+
+Names starting with `:` are selectors instead of names:
+
+* `:last` chooses the Profile the Host ran in last.
+  Each Host records it in `hosts/<host>/host-state.json` next to its `HostUser` layer, as the settings cannot be read before the Profile is chosen.
+* `:auto` chooses as if no Profile was given, eg. `--profile :auto` leaves the choice to the environment variable or the default.
+
+Names starting with `.` are reserved for Profiles of their own kind, eg. temporary ones, so no new Profile may be created by such a name.
 
 
 ## One HostRuntimeSession per Profile
