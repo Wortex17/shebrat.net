@@ -12,7 +12,8 @@ public class ShebratSettingsDefaultSetupService(IServiceProvider services, ILogg
     {
         // Optional; without it, no layer is persistable
         var persistorService = services.GetService<ISettingsPersistorService>();
-        var stack = DefaultSettingLayerSetup.CreateStack(args, persistorService, out var argumentErrors, out var persistenceErrors);
+        var defaultSettingsFactory = new RegisteredDefaultSettingsFactory(services);
+        var stack = DefaultSettingLayerSetup.CreateStack(args, persistorService, defaultSettingsFactory, out var argumentErrors, out var persistenceErrors);
         if (argumentErrors.Count > 0)
             LogUtils.LogListWithPrefixes(logger, "Skipped a command line option: ", argumentErrors);
         if (persistenceErrors.Count > 0)

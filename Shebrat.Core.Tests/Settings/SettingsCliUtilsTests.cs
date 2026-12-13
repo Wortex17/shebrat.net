@@ -333,7 +333,7 @@ public class SettingsCliUtilsTests
     public void DefaultSetup_HostLaunchOverridesLowerLayers()
     {
         var stack = DefaultSettingLayerSetup.CreateStack(["--setting:key=null", "--setting-str:text=cli"], out _);
-        stack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostDefault, "key", 1);
+        stack.SetSettingValueOnLayer(DefaultSettingLayerNames.EngineSystem, "key", 1);
         stack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostUser, "text", "user");
 
         Assert.False(stack.TryGetSettingValue<int>("key", out _));
