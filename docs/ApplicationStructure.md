@@ -99,11 +99,11 @@ This works like the profiles of Firefox, which hold almost all settings:
 
 ### Choosing the Profile
 
-The Profile has to be known before its layers can be loaded, so it is never chosen by a Profile layer:
+The Profile has to be known before its settings layer can be loaded.
+The launch may choose it, by a command line argument or an environment variable.
+The argument is `--profile <name>` or `--profile=<name>`; the environment variable is named by the Host, if at all, and the argument overrides it.
 
-* The `EngineUser` and `HostUser` layers may choose it, eg. to open the last Profile used.
-* The launch may choose it, by a command line argument or an environment variable.
-  These are read before the Profile layers are loaded, even though `HostLaunch` is above them.
+A Profile that does not exist yet is created on its first use.
 
 
 ## One HostRuntimeSession per Profile
