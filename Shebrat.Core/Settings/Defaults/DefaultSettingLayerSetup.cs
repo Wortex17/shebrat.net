@@ -28,7 +28,10 @@ public static class DefaultSettingLayerSetup
         SettingsLayerStore CreateLayer(string layerName, bool memoryOnly = false)
         {
             if (persistorService is null || !persistorService.TryCreatePersistor(layerName, out var persistor))
-                return new SettingsLayerStore(layerName);
+                return new SettingsLayerStore(layerName)
+                {
+                    IsMemoryOnly = memoryOnly
+                };
             try
             {
                 return new SettingsLayerStore(layerName, persistor)
