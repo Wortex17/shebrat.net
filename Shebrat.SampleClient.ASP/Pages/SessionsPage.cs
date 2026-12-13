@@ -29,7 +29,7 @@ public static class SessionsPage
         body.AppendLine("<tbody>");
         foreach (var engineSession in sessions.EngineSessions)
         {
-            AppendSessionRow(body, $"Profile {engineSession.ProfileName}", engineSession, false);
+            AppendSessionRow(body, $"Profile {engineSession.ProfileName}{(engineSession.IsLocked ? " (locked)" : "")}", engineSession, false);
             foreach (var hostSession in sessions.GetHostSessions(engineSession))
                 AppendSessionRow(body, $"Host {hostSession.HostName}", hostSession, true);
         }

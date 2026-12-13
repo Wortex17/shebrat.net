@@ -18,6 +18,8 @@ using var host = ShebratLaunchpad.CreateCommonBuilder(args, buildSettings)
     .Build();
 var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(hostProgramName);
 LogUtils.LogHostProcessStart(logger, typeof(Program).Assembly, args);
+if (!host.TryCreateShebratSessions())
+    return 1;
 
 await host.StartAsync();
 var appSettings = host.Services.GetRequiredService<IShebratSettingsService>();
@@ -28,3 +30,4 @@ else
 await host.StopAsync();
 
 logger.LogInformation("Exiting with code {ExitCode}", 0);
+return 0;

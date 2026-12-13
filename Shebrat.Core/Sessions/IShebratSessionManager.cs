@@ -5,8 +5,10 @@ namespace Shebrat.Core.Sessions;
 public interface IShebratSessionManager : IHostedService
 {
     /// <summary>
-    /// The run of the Host, created with the sessions of its Profile when first asked for
+    /// The run of the Host, created with the sessions of its Profile when first asked for.
+    /// It holds the lock of the Profile until the host stops.
     /// </summary>
+    /// <exception cref="ProfileLockedException">Another <see cref="IHostRuntimeSession"/> holds the Profile, so the Host cannot run in it</exception>
     public IHostRuntimeSession HostRuntimeSession { get; }
 
     /// <summary>

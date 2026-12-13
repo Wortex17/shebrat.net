@@ -34,7 +34,7 @@ public class InteractiveShell
         AddAction(new ShellAction(["settings.resolve"], "<key>", "Shows the value of a setting, whether it is declared, and the layers that define it", Sync(ResolveSetting)));
         var defaultLayerName = settings.GetSettingsLayerStack().DefaultWritableLayer?.LayerName ?? "the default layer";
         AddAction(new ShellAction(["settings.set"], SettingSetUsage, $"Sets a setting in {defaultLayerName} or the given layer. Type auto (default) reads the value as JSON if possible, otherwise as text; str always as text", Sync(SetSetting)));
-        AddAction(new ShellAction(["sessions.list"], "", "Lists the stored sessions of all Profiles, each Engine session with the Host sessions of its Profile below it", Sync(_ => ListSessions())));
+        AddAction(new ShellAction(["sessions.list"], "", "Lists the stored sessions of all Profiles, each Engine session with the Host sessions of its Profile below it; a Profile that a running Host holds is marked locked", Sync(_ => ListSessions())));
         AddAction(new ShellAction(["settings.save"], "", "Saves the persistable layers, so their settings are loaded on the next start", async (arguments, cancellationToken) => { await SaveSettingsAsync(arguments, cancellationToken); return true; }));
     }
 
@@ -200,7 +200,7 @@ public class InteractiveShell
         var rows = new List<string[]>();
         foreach (var engineSession in sessions.EngineSessions)
         {
-            rows.Add(DescribeSession($"Profile {engineSession.ProfileName}", engineSession));
+            rows.Add(DescribeSession($"Profile {engineSession.ProfileName}{(engineSession.IsLocked ? " (locked)" : "")}", engineSession));
             rows.AddRange(sessions.GetHostSessions(engineSession).Select(hostSession => DescribeSession($"  Host {hostSession.HostName}", hostSession)));
         }
         WriteTable("  ", ["Session", "Id", "Created", "Last started", "Current"], rows);

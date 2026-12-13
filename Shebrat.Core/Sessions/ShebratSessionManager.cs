@@ -5,9 +5,10 @@ using Microsoft.Extensions.Logging;
 namespace Shebrat.Core.Sessions;
 
 /// <summary>
-/// Creates the sessions and stores the persistable ones when the host starts and stops, and finds the stored sessions of all Profiles
+/// Creates the sessions and stores the persistable ones when the host starts and stops, and finds the stored sessions of all Profiles.
+/// The Profile stays locked until the host stops or the manager is disposed.
 /// </summary>
-public class ShebratSessionManager : IShebratSessionManager
+public class ShebratSessionManager : IShebratSessionManager, IDisposable
 {
     public IHostRuntimeSession HostRuntimeSession => _hostRuntimeSession.Value;
 
@@ -16,16 +17,39 @@ public class ShebratSessionManager : IShebratSessionManager
         _logger = logger;
         _timeProvider = services.GetService<TimeProvider>() ?? TimeProvider.System;
         _fileSystem = services.GetRequiredService<IFileSystem>();
-        // Optional; without it, no sessions are stored to find
+        // Optional; without them, no sessions are stored to find, and no Profile is found locked
         _locationProvider = services.GetService<IProfileDataLocationProviderService>();
+        _profileLockService = services.GetService<IProfileLockService>();
         // Settings and modules need the sessions before the hosted services start, so they are created when first asked for
+        // A Profile that is locked keeps the Host from running at all; the failure is kept, so every later access throws it again
         _hostRuntimeSession = new Lazy<IHostRuntimeSession>(() =>
         {
-            var session = hostRuntimeSessionFactory.CreateHostRuntimeSession(services);
+            IHostRuntimeSession session;
+            try
+            {
+                session = hostRuntimeSessionFactory.CreateHostRuntimeSession(services);
+            }
+            catch (ProfileLockedException exception)
+            {
+                // The reason is all there is to tell, so it is logged without the stack trace
+                logger.LogCritical("The Profile {ProfileName} is used by another Host Runtime Session, which holds its lock file {LockFilePath}",
+                    exception.ProfileName, exception.LockFilePath);
+                throw;
+            }
             logger.LogInformation("Created Host Runtime Session {SessionId} in Profile {ProfileName}, continuing Engine Session {EngineSessionId} and Host Session {HostSessionId}",
                 session.Id, session.EngineSession.ProfileName, session.EngineSession.Id, session.HostSession.Id);
+            LogSessionStorage(logger, "Engine Session", session.EngineSession);
+            LogSessionStorage(logger, "Host Session", session.HostSession);
             return session;
         });
+    }
+
+    private static void LogSessionStorage(ILogger logger, string sessionKind, IPersistedSession session)
+    {
+        if (session.IsPersistable)
+            logger.LogInformation("{SessionKind} {SessionId} is stored in {SessionFilePath}", sessionKind, session.Id, session.Locations!.SessionFilePath);
+        else
+            logger.LogInformation("{SessionKind} {SessionId} only lives in memory", sessionKind, session.Id);
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -42,8 +66,18 @@ public class ShebratSessionManager : IShebratSessionManager
     {
         _logger.LogInformation("Shutting down Shebrat Session Manager");
         // A host that never started has no sessions to store
+        if (!_hostRuntimeSession.IsValueCreated)
+            return;
+        await SaveSessionsAsync(cancellationToken);
+        // The run ends with the host, so the Profile is free for the next one
+        _hostRuntimeSession.Value.Dispose();
+    }
+
+    public void Dispose()
+    {
         if (_hostRuntimeSession.IsValueCreated)
-            await SaveSessionsAsync(cancellationToken);
+            _hostRuntimeSession.Value.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     public DiscoveredSessions DiscoverSessions()
@@ -62,7 +96,8 @@ public class ShebratSessionManager : IShebratSessionManager
             if (!_locationProvider.TryGetEngineLocations(profileName, out var engineLocations))
                 continue;
             var (engineInfo, engineReadError) = ReadSessionFile(engineLocations);
-            engineSessions.Add(new DiscoveredEngineSession(profileName, engineLocations, engineInfo, engineReadError, IsCurrent(engineInfo)));
+            var isLocked = _profileLockService?.IsLocked(profileName) ?? false;
+            engineSessions.Add(new DiscoveredEngineSession(profileName, engineLocations, engineInfo, engineReadError, IsCurrent(engineInfo), isLocked));
             foreach (var hostName in _locationProvider.FindHostNames(profileName))
             {
                 if (!_locationProvider.TryGetHostLocations(profileName, hostName, out var hostLocations))
@@ -113,5 +148,6 @@ public class ShebratSessionManager : IShebratSessionManager
     private readonly TimeProvider _timeProvider;
     private readonly IFileSystem _fileSystem;
     private readonly IProfileDataLocationProviderService? _locationProvider;
+    private readonly IProfileLockService? _profileLockService;
     private readonly Lazy<IHostRuntimeSession> _hostRuntimeSession;
 }

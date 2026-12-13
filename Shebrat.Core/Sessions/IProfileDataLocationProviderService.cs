@@ -26,6 +26,12 @@ public interface IProfileDataLocationProviderService
     public bool TryGetHostLocations(string profileName, string hostName, [NotNullWhen(true)] out ProfileDataLocations? locations);
 
     /// <summary>
+    /// The file that locks the whole Profile while a <see cref="IHostRuntimeSession"/> runs in it, see <see cref="IProfileLockService"/>
+    /// </summary>
+    /// <returns><c>false</c> if the Profile has no place to keep its data, so there is nothing to lock</returns>
+    public bool TryGetLockFilePath(string profileName, [NotNullWhen(true)] out string? lockFilePath);
+
+    /// <summary>
     /// Finds the Profiles that keep state, eg. their sessions
     /// </summary>
     /// <returns>The names of the Profiles, sorted</returns>

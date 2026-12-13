@@ -13,6 +13,8 @@ builder.AddShebratLogging(args, hostSettings)
     .AddShebratHostModule<HelloWorldModule>();
 
 var app = builder.Build();
+if (!app.TryCreateShebratSessions())
+    return 1;
 app.MapGet(HomePage.Path, HomePage.Get);
 app.MapGet(SettingsPage.Path, SettingsPage.Get);
 app.MapGet(SessionsPage.Path, SessionsPage.Get);
@@ -20,3 +22,4 @@ app.MapGet(SessionsPage.Path, SessionsPage.Get);
 app.MapPost(SettingsPage.Path, SettingsPage.Post).DisableAntiforgery();
 app.MapPost(SettingsPage.SavePath, SettingsPage.PostSave).DisableAntiforgery();
 app.Run();
+return 0;

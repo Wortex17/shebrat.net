@@ -8,13 +8,14 @@
 /// <param name="Info">What the session file stores; <c>null</c> if there is no session file, or it could not be read</param>
 /// <param name="ReadError">Why the session file could not be read</param>
 /// <param name="IsCurrent">Whether the <see cref="IHostRuntimeSession"/> of this process continues the session.</param>
-/// <remarks>Sessions of other processes cannot be told apart yet, as Profiles are not locked yet.</remarks>
+/// <remarks>Whether another process uses the session shows only for the whole Profile, see <see cref="DiscoveredEngineSession.IsLocked"/>.</remarks>
 public abstract record DiscoveredSessionBase(string ProfileName, ProfileDataLocations Locations, PersistedSessionInfo? Info, string? ReadError, bool IsCurrent);
 
 /// <summary>
 /// The <see cref="IEngineSession"/> of a Profile
 /// </summary>
-public sealed record DiscoveredEngineSession(string ProfileName, ProfileDataLocations Locations, PersistedSessionInfo? Info, string? ReadError, bool IsCurrent)
+/// <param name="IsLocked">Whether a <see cref="IHostRuntimeSession"/> holds the Profile, of this process or another one, see <see cref="IProfileLockService"/></param>
+public sealed record DiscoveredEngineSession(string ProfileName, ProfileDataLocations Locations, PersistedSessionInfo? Info, string? ReadError, bool IsCurrent, bool IsLocked)
     : DiscoveredSessionBase(ProfileName, Locations, Info, ReadError, IsCurrent);
 
 /// <summary>

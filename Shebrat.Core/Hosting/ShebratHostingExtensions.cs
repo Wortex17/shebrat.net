@@ -95,12 +95,36 @@ public static class ShebratHostingExtensions
         services.TryAddSingleton<IFileSystem>(_ => new FileSystem());
         services.TryAddSingleton<IProfileDataLocationProviderService>(serviceProvider => new ProfileDataLocationProviderService(
             serviceProvider.GetRequiredService<IFileSystem>(), serviceProvider.GetRequiredService<IHostEnvironment>(), engineName));
+        services.TryAddSingleton<IProfileLockService>(serviceProvider => new ProfileLockService(
+            serviceProvider.GetRequiredService<IFileSystem>(), serviceProvider.GetRequiredService<IProfileDataLocationProviderService>()));
         services.TryAddSingleton<IHostRuntimeSessionFactory, CoreHostRuntimeSessionFactory>();
         services.TryAddSingleton<IShebratSessionManager, ShebratSessionManager>();
         services.AddHostedService(provider => provider.GetRequiredService<IShebratSessionManager>());
         return services;
     }
     
+    /// <summary>
+    /// Creates the sessions before the host starts, which locks the Profile.
+    /// A locked Profile is refused with one logged message then, instead of failing the start of the host.
+    /// </summary>
+    /// <returns><c>false</c> if another Host Runtime Session holds the Profile, so the Host should end without starting</returns>
+    public static bool TryCreateShebratSessions(this IHost host)
+    {
+        var sessionManager = host.Services.GetService<IShebratSessionManager>();
+        if (sessionManager is null)
+            return true;
+        try
+        {
+            _ = sessionManager.HostRuntimeSession;
+            return true;
+        }
+        // The session manager has logged it already
+        catch (ProfileLockedException)
+        {
+            return false;
+        }
+    }
+
     public static IHostApplicationBuilder AddShebratCommonSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args, ShebratHostSettings settings, out IShebratHostModuleSet moduleSet)
     {
         builder.AddShebratSettingsSetup(args, settings);
