@@ -115,6 +115,11 @@ Names starting with `:` are selectors instead of names:
   It is never recorded as the last Profile, so `:last` keeps choosing the Profile the Host ran in before.
   On start, a Host removes the temporary Profiles that no HostRuntimeSession runs in, ie. that are not locked.
   The command line option `--clean-profiles=<1|0|true|false>` turns this on or off; it is on by default.
+* `:temp:<profile>` chooses a new temporary Profile as a copy of an existing Profile, eg. `:temp:debug`.
+  The Profile to copy may also be chosen by a selector: `:temp::last`, `:temp::default` and `:temp::auto` copy the Profile those would choose;
+  `:temp::temp` is refused, as there is nothing yet to copy of a temporary Profile that is only being created.
+  The copy holds everything but the lock, so its runs continue the sessions of the Profile copied, under the same ids; the Profile copied may be in use meanwhile.
+  This is a good way to get a destructible copy of a Profile, eg. to test something or run diagnostics on it without touching the Profile itself.
 * `:auto` chooses as if no Profile was given, eg. `--profile :auto` leaves the choice to the environment variable or the default.
 
 The chosen Profile is logged, and CLI Hosts should print it, so scripts running them can tell which Profile was used.

@@ -11,7 +11,7 @@ namespace Shebrat.Core.Sessions;
 /// Names are lowercase, like the folders of the Profiles; a name that cannot name a folder is skipped.
 /// <list type="bullet">
 /// <item>A name starting with <see cref="SelectorPrefix"/> is a selector: <see cref="LastProfileSelector"/>, <see cref="DefaultProfileSelector"/>,
-/// <see cref="TemporaryProfileSelector"/> or <see cref="AutoProfileSelector"/></item>
+/// <see cref="TemporaryProfileSelector"/>, <see cref="TemporaryCopySelectorPrefix"/> or <see cref="AutoProfileSelector"/></item>
 /// <item>A name starting with <see cref="ReservedPrefix"/> only chooses a Profile that exists already, as such names are reserved for Profiles of their own kind</item>
 /// </list>
 /// </summary>
@@ -36,6 +36,14 @@ public class LaunchProfileSelectorService : IProfileSelectorService
     /// Chooses a new temporary Profile, named <see cref="TemporaryProfilePrefix"/> and a random part
     /// </summary>
     public const string TemporaryProfileSelector = ":temp";
+
+    /// <summary>
+    /// Chooses a new temporary Profile as a copy of a Profile, eg. <c>:temp:debug</c>.
+    /// The Profile to copy may also be chosen by <see cref="LastProfileSelector"/>, <see cref="DefaultProfileSelector"/> or <see cref="AutoProfileSelector"/>,
+    /// eg. <c>:temp::last</c>, but not by <see cref="TemporaryProfileSelector"/>.
+    /// The copy holds everything but the lock, so its runs continue the sessions of the Profile copied, under the same ids.
+    /// </summary>
+    public const string TemporaryCopySelectorPrefix = ":temp:";
 
     public const string TemporaryProfilePrefix = ".temp-";
 
@@ -73,14 +81,19 @@ public class LaunchProfileSelectorService : IProfileSelectorService
     /// </summary>
     public string DefaultProfileName { get; }
 
+    /// <remarks>Choosing a copy by <see cref="TemporaryCopySelectorPrefix"/> creates the copy</remarks>
     public string SelectProfileName()
     {
         var errors = new List<string>();
-        var (profileName, source) = ReadOptionChoice(errors);
-        if (profileName is null)
-            (profileName, source) = ReadEnvironmentChoice(errors);
+        var choice = ReadOptionChoice(errors);
+        if (choice.ProfileName is null)
+            choice = ReadEnvironmentChoice(errors);
         if (errors.Count > 0)
             LogUtils.LogListWithPrefixes(_logger, "Skipped a Profile choice: ", errors);
+        // Only the final choice is copied, so choices overridden by later ones leave no copies behind
+        if (choice.ProfileName is not null && choice.CopySourceName is not null && !TryCopyProfile(choice.CopySourceName, choice.ProfileName))
+            choice = default;
+        var (profileName, source, _) = choice;
         if (profileName is null)
             (profileName, source) = (DefaultProfileName, "default, as no other was chosen");
         _logger.LogInformation("Chose Profile {ProfileName} by {Source}", profileName, source);
@@ -88,9 +101,9 @@ public class LaunchProfileSelectorService : IProfileSelectorService
     }
 
     /// <returns>The Profile of the last usable choice given by the option, as later arguments win; none after <see cref="AutoProfileSelector"/></returns>
-    private (string? ProfileName, string? Source) ReadOptionChoice(List<string> errors)
+    private Choice ReadOptionChoice(List<string> errors)
     {
-        (string? ProfileName, string? Source) choice = (null, null);
+        Choice choice = default;
         for (var index = 0; index < _args.Count; index++)
         {
             var arg = _args[index];
@@ -117,32 +130,42 @@ public class LaunchProfileSelectorService : IProfileSelectorService
             {
                 continue;
             }
-            switch (ResolveChoice(value, ProfileOption, errors, out var profileName))
+            switch (ResolveChoice(value, ProfileOption, errors, out var profileName, out var copySourceName))
             {
                 case ChoiceKind.Profile:
-                    choice = (profileName, $"the command line option {ProfileOption} {value}");
+                    choice = new Choice(profileName, $"the command line option {ProfileOption} {value}", copySourceName);
                     break;
                 case ChoiceKind.Auto:
-                    choice = (null, null);
+                    choice = default;
                     break;
             }
         }
         return choice;
     }
 
-    private (string? ProfileName, string? Source) ReadEnvironmentChoice(List<string> errors)
+    private Choice ReadEnvironmentChoice(List<string> errors)
     {
         if (_environmentVariable is null)
-            return (null, null);
+            return default;
         var value = _getEnvironmentVariable(_environmentVariable);
-        if (string.IsNullOrEmpty(value) || ResolveChoice(value, _environmentVariable, errors, out var profileName) != ChoiceKind.Profile)
-            return (null, null);
-        return (profileName, $"the environment variable {_environmentVariable}={value}");
+        if (string.IsNullOrEmpty(value) || ResolveChoice(value, _environmentVariable, errors, out var profileName, out var copySourceName) != ChoiceKind.Profile)
+            return default;
+        return new Choice(profileName, $"the environment variable {_environmentVariable}={value}", copySourceName);
     }
 
-    private ChoiceKind ResolveChoice(string value, string source, List<string> errors, out string? profileName)
+    /// <param name="copySourceName">The Profile to copy into the chosen one, for <see cref="TemporaryCopySelectorPrefix"/></param>
+    private ChoiceKind ResolveChoice(string value, string source, List<string> errors, out string? profileName, out string? copySourceName)
     {
         profileName = null;
+        copySourceName = null;
+        if (value.StartsWith(TemporaryCopySelectorPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            copySourceName = ResolveCopySourceName(value, value[TemporaryCopySelectorPrefix.Length..], source, errors);
+            if (copySourceName is null)
+                return ChoiceKind.Skipped;
+            profileName = CreateTemporaryProfileName();
+            return ChoiceKind.Profile;
+        }
         if (value.StartsWith(SelectorPrefix))
         {
             if (string.Equals(value, AutoProfileSelector, StringComparison.OrdinalIgnoreCase))
@@ -162,7 +185,8 @@ public class LaunchProfileSelectorService : IProfileSelectorService
                 profileName = ReadLastProfileName(source, errors);
                 return profileName is null ? ChoiceKind.Skipped : ChoiceKind.Profile;
             }
-            errors.Add($"{source} '{value}' is no known selector; the known ones are {LastProfileSelector}, {DefaultProfileSelector}, {TemporaryProfileSelector} and {AutoProfileSelector}");
+            errors.Add($"{source} '{value}' is no known selector; the known ones are {LastProfileSelector}, {DefaultProfileSelector}, {TemporaryProfileSelector}, " +
+                $"{TemporaryCopySelectorPrefix}<profile> and {AutoProfileSelector}");
             return ChoiceKind.Skipped;
         }
 
@@ -179,6 +203,121 @@ public class LaunchProfileSelectorService : IProfileSelectorService
             return ChoiceKind.Skipped;
         }
         return ChoiceKind.Profile;
+    }
+
+    /// <param name="value">The whole choice, eg. <c>:temp::last</c>, to name it in errors</param>
+    /// <param name="sourceValue">The part naming the Profile to copy, eg. <c>:last</c></param>
+    /// <returns>The existing Profile to copy, or <c>null</c> if there is none</returns>
+    private string? ResolveCopySourceName(string value, string sourceValue, string source, List<string> errors)
+    {
+        string? profileName;
+        if (sourceValue.Length == 0)
+        {
+            errors.Add($"{source} '{value}' needs the Profile to copy, eg. {TemporaryCopySelectorPrefix}default or {TemporaryCopySelectorPrefix}{LastProfileSelector}");
+            return null;
+        }
+        if (IsTemporarySelector(sourceValue))
+        {
+            errors.Add($"{source} '{value}' cannot copy a temporary Profile that is only being created");
+            return null;
+        }
+        if (string.Equals(sourceValue, LastProfileSelector, StringComparison.OrdinalIgnoreCase))
+            profileName = ReadLastProfileName(source, errors);
+        else if (string.Equals(sourceValue, DefaultProfileSelector, StringComparison.OrdinalIgnoreCase))
+            profileName = DefaultProfileName;
+        else if (string.Equals(sourceValue, AutoProfileSelector, StringComparison.OrdinalIgnoreCase))
+            profileName = ResolveAutoProfileName(value, errors);
+        else if (sourceValue.StartsWith(SelectorPrefix))
+        {
+            errors.Add($"{source} '{value}' cannot copy the Profile of '{sourceValue}'; the selectors to copy by are " +
+                $"{LastProfileSelector}, {DefaultProfileSelector} and {AutoProfileSelector}");
+            return null;
+        }
+        else
+        {
+            profileName = ShebratDataFolders.ToFolderName(_fileSystem, sourceValue);
+            if (profileName is null)
+                errors.Add($"{source} '{value}' cannot copy '{sourceValue}', as it cannot name a folder");
+        }
+        if (profileName is null)
+            return null;
+        if (!ProfileExists(profileName))
+        {
+            errors.Add($"{source} '{value}' finds no Profile '{profileName}' to copy");
+            return null;
+        }
+        return profileName;
+    }
+
+    /// <returns>The Profile chosen as if no command line option was given: by the environment variable, else the default Profile</returns>
+    private string? ResolveAutoProfileName(string value, List<string> errors)
+    {
+        var environmentValue = _environmentVariable is null ? null : _getEnvironmentVariable(_environmentVariable);
+        if (string.IsNullOrEmpty(environmentValue))
+            return DefaultProfileName;
+        // The environment variable may itself ask for a temporary Profile, which there is nothing yet to copy of
+        if (IsTemporarySelector(environmentValue))
+        {
+            errors.Add($"{_environmentVariable} '{environmentValue}' leaves no Profile for '{value}' to copy, as it chooses a temporary Profile that is only being created");
+            return null;
+        }
+        return ResolveChoice(environmentValue, _environmentVariable!, errors, out var profileName, out _) == ChoiceKind.Profile ? profileName : DefaultProfileName;
+    }
+
+    /// <returns>Whether the value chooses a new temporary Profile, by <see cref="TemporaryProfileSelector"/> or <see cref="TemporaryCopySelectorPrefix"/></returns>
+    private static bool IsTemporarySelector(string value)
+    {
+        return string.Equals(value, TemporaryProfileSelector, StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith(TemporaryCopySelectorPrefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <returns><c>false</c> if the copy failed; what was copied is removed again</returns>
+    private bool TryCopyProfile(string sourceProfileName, string profileName)
+    {
+        if (_locationProvider is null || !_locationProvider.TryGetEngineLocations(sourceProfileName, out var sourceLocations)
+            || !_locationProvider.TryGetEngineLocations(profileName, out var locations))
+            return false;
+        try
+        {
+            CopyFolder(sourceLocations.FolderPath, locations.FolderPath);
+            _logger.LogInformation("Copied the Profile {SourceProfileName} into the temporary Profile {ProfileName}", sourceProfileName, profileName);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "Could not copy the Profile {SourceProfileName} into the temporary Profile {ProfileName}, so the default Profile is chosen",
+                sourceProfileName, profileName);
+            TryDeleteFolder(locations.FolderPath);
+            return false;
+        }
+    }
+
+    private void CopyFolder(string sourcePath, string targetPath)
+    {
+        _fileSystem.Directory.CreateDirectory(targetPath);
+        foreach (var filePath in _fileSystem.Directory.EnumerateFiles(sourcePath))
+        {
+            var fileName = _fileSystem.Path.GetFileName(filePath);
+            // The lock belongs to the Profile copied; it is held open while a run uses that Profile, so it could not be copied anyway
+            if (fileName is ShebratDataFolders.ProfileLockFileName)
+                continue;
+            _fileSystem.File.Copy(filePath, _fileSystem.Path.Combine(targetPath, fileName));
+        }
+        foreach (var directoryPath in _fileSystem.Directory.EnumerateDirectories(sourcePath))
+            CopyFolder(directoryPath, _fileSystem.Path.Combine(targetPath, _fileSystem.Path.GetFileName(directoryPath)));
+    }
+
+    private void TryDeleteFolder(string folderPath)
+    {
+        try
+        {
+            if (_fileSystem.Directory.Exists(folderPath))
+                _fileSystem.Directory.Delete(folderPath, true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // What is left is a temporary Profile, which the cleanup of temporary Profiles removes later
+        }
     }
 
     private static string ToDefaultProfileName(IFileSystem fileSystem, string name, string paramName)
@@ -267,6 +406,9 @@ public class LaunchProfileSelectorService : IProfileSelectorService
         Auto,
         Profile,
     }
+
+    /// <param name="CopySourceName">The Profile to copy into the chosen one, for <see cref="TemporaryCopySelectorPrefix"/></param>
+    private readonly record struct Choice(string? ProfileName, string? Source, string? CopySourceName);
 
     private const string ProfileOptionWithValue = $"{ProfileOption}=";
 

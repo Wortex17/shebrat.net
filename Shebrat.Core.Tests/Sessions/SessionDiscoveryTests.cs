@@ -19,13 +19,13 @@ public class SessionDiscoveryTests
 
     private readonly MockFileSystem _fileSystem = new();
 
-    private ServiceProvider BuildServices()
+    private ServiceProvider BuildServices(params string[] args)
     {
         return new ServiceCollection()
             .AddLogging()
             .AddSingleton<IFileSystem>(_fileSystem)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
-            .AddShebratSessionSetup([], new ShebratHostSettings(EngineName))
+            .AddShebratSessionSetup(args, new ShebratHostSettings(EngineName))
             .BuildServiceProvider();
     }
 
@@ -73,6 +73,31 @@ public class SessionDiscoveryTests
 
         Assert.False(PersistedSessionFile.TryRead(_fileSystem, filePath, out var info));
         Assert.Null(info);
+    }
+
+    [Fact]
+    public async Task Discover_InCopyOfProfile_ReportsOnlyTheCopyAsCurrent()
+    {
+        using var services = BuildServices("--profile", ":temp:debug");
+        var engineInfo = await StoreSessionAsync(GetEngineLocations(services, "debug"), FirstTime);
+        var hostInfo = await StoreSessionAsync(GetHostLocations(services, "debug", HostName), FirstTime);
+        var otherHostInfo = await StoreSessionAsync(GetHostLocations(services, "debug", "sample-server"), FirstTime);
+        var manager = services.GetRequiredService<IShebratSessionManager>();
+        var copyProfileName = manager.HostRuntimeSession.EngineSession.ProfileName;
+
+        var sessions = manager.DiscoverSessions();
+
+        // The copy holds the same sessions as the Profile copied, but only the copy runs; a temporary Profile sorts first
+        Assert.Equal([(copyProfileName, engineInfo.Id, true), ("debug", engineInfo.Id, false)],
+            sessions.EngineSessions.Select(session => (session.ProfileName, session.Info!.Id, session.IsCurrent)));
+        Assert.Equal(
+            [
+                (copyProfileName, "sample-server", otherHostInfo.Id, false),
+                (copyProfileName, "testhost", hostInfo.Id, true),
+                ("debug", "sample-server", otherHostInfo.Id, false),
+                ("debug", "testhost", hostInfo.Id, false),
+            ],
+            sessions.HostSessions.Select(session => (session.ProfileName, session.HostName, session.Info!.Id, session.IsCurrent)));
     }
 
     [Fact]

@@ -90,10 +90,14 @@ public class ShebratSessionManager : IShebratSessionManager, IDisposable
     {
         if (_locationProvider is null)
             return new DiscoveredSessions([], []);
-        // Asking for the current sessions would create them, so sessions that do not exist yet cannot be current
-        HashSet<Guid> currentSessionIds = _hostRuntimeSession.IsValueCreated
-            ? [_hostRuntimeSession.Value.EngineSession.Id, _hostRuntimeSession.Value.HostSession.Id]
-            : [];
+        // Asking for the current sessions would create them, so sessions that do not exist yet cannot be current.
+        // A copy of a Profile holds the same sessions, eg. by the selector :temp:<profile>, so the Profile tells them apart.
+        HashSet<(string ProfileName, Guid Id)> currentSessions = [];
+        if (_hostRuntimeSession.IsValueCreated)
+        {
+            var currentProfileName = _hostRuntimeSession.Value.EngineSession.ProfileName;
+            currentSessions = [(currentProfileName, _hostRuntimeSession.Value.EngineSession.Id), (currentProfileName, _hostRuntimeSession.Value.HostSession.Id)];
+        }
 
         var engineSessions = new List<DiscoveredEngineSession>();
         var hostSessions = new List<DiscoveredHostSession>();
@@ -103,20 +107,20 @@ public class ShebratSessionManager : IShebratSessionManager, IDisposable
                 continue;
             var (engineInfo, engineReadError) = ReadSessionFile(engineLocations);
             var isLocked = _profileLockService?.IsLocked(profileName) ?? false;
-            engineSessions.Add(new DiscoveredEngineSession(profileName, engineLocations, engineInfo, engineReadError, IsCurrent(engineInfo), isLocked));
+            engineSessions.Add(new DiscoveredEngineSession(profileName, engineLocations, engineInfo, engineReadError, IsCurrent(profileName, engineInfo), isLocked));
             foreach (var hostName in _locationProvider.FindHostNames(profileName))
             {
                 if (!_locationProvider.TryGetHostLocations(profileName, hostName, out var hostLocations))
                     continue;
                 var (hostInfo, hostReadError) = ReadSessionFile(hostLocations);
-                hostSessions.Add(new DiscoveredHostSession(profileName, hostName, hostLocations, hostInfo, hostReadError, IsCurrent(hostInfo)));
+                hostSessions.Add(new DiscoveredHostSession(profileName, hostName, hostLocations, hostInfo, hostReadError, IsCurrent(profileName, hostInfo)));
             }
         }
         return new DiscoveredSessions(engineSessions, hostSessions);
 
-        bool IsCurrent(PersistedSessionInfo? info)
+        bool IsCurrent(string profileName, PersistedSessionInfo? info)
         {
-            return info is not null && currentSessionIds.Contains(info.Id);
+            return info is not null && currentSessions.Contains((profileName, info.Id));
         }
     }
 

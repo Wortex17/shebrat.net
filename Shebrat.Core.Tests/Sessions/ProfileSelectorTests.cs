@@ -656,12 +656,245 @@ public class ProfileSelectorTests
         Assert.Throws<ArgumentException>(() => manager.HostRuntimeSession);
     }
 
+    private static readonly string[] CopiedFiles = ["settings.json", "session.json", Path.Combine("hosts", "testhost", "settings.json"),
+        Path.Combine("hosts", "testhost", "session.json"), Path.Combine("cache", "data.bin")];
+    private static readonly string[] LeftOutFiles = ["profile.lock"];
+
+    private string GetProfileFolderPath(string profileName)
+    {
+        Assert.True(CreateLocationProvider().TryGetEngineLocations(profileName, out var locations));
+        return locations.FolderPath;
+    }
+
+    /// <summary>
+    /// Creates a Profile with the files a run leaves; each file holds its own path within the Profile
+    /// </summary>
+    private void CreateProfileWithData(string profileName)
+    {
+        var folderPath = GetProfileFolderPath(profileName);
+        foreach (var filePath in CopiedFiles.Concat(LeftOutFiles))
+            _fileSystem.AddFile(Path.Combine(folderPath, filePath), new MockFileData(filePath));
+    }
+
+    private void AssertIsCopyOf(string sourceProfileName, string profileName)
+    {
+        Assert.Matches(TemporaryProfileNamePattern, profileName);
+        var folderPath = GetProfileFolderPath(profileName);
+        foreach (var filePath in CopiedFiles)
+            Assert.Equal(filePath, _fileSystem.File.ReadAllText(Path.Combine(folderPath, filePath)));
+        foreach (var filePath in LeftOutFiles)
+            Assert.False(_fileSystem.File.Exists(Path.Combine(folderPath, filePath)), filePath);
+        // The Profile copied is left as it was
+        var sourceFolderPath = GetProfileFolderPath(sourceProfileName);
+        foreach (var filePath in CopiedFiles.Concat(LeftOutFiles))
+            Assert.True(_fileSystem.File.Exists(Path.Combine(sourceFolderPath, filePath)), filePath);
+    }
+
+    private IEnumerable<string> FindTemporaryProfileFolders()
+    {
+        return CreateLocationProvider().FindProfileNames().Where(LaunchProfileSelectorService.IsTemporaryProfileName);
+    }
+
+    [Theory]
+    [InlineData("--profile", ":temp:debug")]
+    [InlineData("--profile", ":TEMP:Debug")]
+    [InlineData("--profile=:temp:debug")]
+    public void Selector_TempCopy_CopiesProfileWithoutLock(params string[] args)
+    {
+        CreateProfileWithData("debug");
+
+        var profileName = SelectProfileNameWithLocations(args);
+
+        AssertIsCopyOf("debug", profileName);
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Fact]
+    public void Selector_TempCopy_ByEnvironmentVariable()
+    {
+        CreateProfileWithData("debug");
+        _environment[EnvironmentVariable] = ":temp:debug";
+
+        AssertIsCopyOf("debug", SelectProfileNameWithLocations([]));
+    }
+
+    [Fact]
+    public void Selector_TempCopy_LogsCopyAndChoice()
+    {
+        CreateProfileWithData("debug");
+
+        var profileName = SelectProfileNameWithLocations(["--profile", ":temp:debug"]);
+
+        Assert.Equal([$"Copied the Profile debug into the temporary Profile {profileName}",
+            $"Chose Profile {profileName} by the command line option --profile :temp:debug"], _logger.Informations);
+    }
+
+    [Fact]
+    public void Selector_TempCopy_CopiesTemporaryProfileByName()
+    {
+        CreateProfileWithData(".temp-12345678");
+
+        var profileName = SelectProfileNameWithLocations(["--profile", ":temp:.temp-12345678"]);
+
+        Assert.NotEqual(".temp-12345678", profileName);
+        AssertIsCopyOf(".temp-12345678", profileName);
+    }
+
+    [Fact]
+    public void Selector_TempCopy_Last_CopiesRecordedProfile()
+    {
+        CreateProfileWithData("debug");
+        WriteHostStateFile("""{ "lastProfileName": "debug" }""");
+
+        AssertIsCopyOf("debug", SelectProfileNameWithLocations(["--profile", ":temp::last"]));
+    }
+
+    [Fact]
+    public void Selector_TempCopy_Last_WithoutRecord_IsSkipped()
+    {
+        CreateProfileWithData("debug");
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", ":temp::last"]));
+
+        Assert.Contains("finds no last Profile", Assert.Single(_logger.Warnings));
+        Assert.Empty(FindTemporaryProfileFolders());
+    }
+
+    [Theory]
+    [InlineData(":temp::default")]
+    [InlineData(":temp::DEFAULT")]
+    public void Selector_TempCopy_Default_CopiesDefaultProfile(string selector)
+    {
+        CreateProfileWithData(CoreHostRuntimeSessionFactory.DefaultProfileName);
+        _environment[EnvironmentVariable] = "fromenvironment";
+
+        AssertIsCopyOf(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", selector]));
+    }
+
+    [Fact]
+    public void Selector_TempCopy_Default_CopiesDefaultProfileNamedByHost()
+    {
+        CreateProfileWithData("main");
+
+        AssertIsCopyOf("main", SelectProfileNameWithDefault("main", "--profile", ":temp::default"));
+    }
+
+    [Fact]
+    public void Selector_TempCopy_Auto_CopiesProfileOfEnvironmentVariable()
+    {
+        CreateProfileWithData("fromenvironment");
+        CreateProfileWithData(CoreHostRuntimeSessionFactory.DefaultProfileName);
+        _environment[EnvironmentVariable] = "fromenvironment";
+
+        AssertIsCopyOf("fromenvironment", SelectProfileNameWithLocations(["--profile", ":temp::auto"]));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(":auto")]
+    [InlineData(":bogus")]
+    public void Selector_TempCopy_Auto_WithoutProfileOfEnvironmentVariable_CopiesDefaultProfile(string? environmentValue)
+    {
+        CreateProfileWithData(CoreHostRuntimeSessionFactory.DefaultProfileName);
+        _environment[EnvironmentVariable] = environmentValue;
+
+        AssertIsCopyOf(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", ":temp::auto"]));
+    }
+
+    [Theory]
+    [InlineData(":temp")]
+    [InlineData(":temp:debug")]
+    public void Selector_TempCopy_Auto_WithTemporaryProfileOfEnvironmentVariable_IsSkipped(string environmentValue)
+    {
+        CreateProfileWithData("debug");
+        _environment[EnvironmentVariable] = environmentValue;
+
+        Assert.Equal("first", SelectProfileNameWithLocations(["--profile", "first", "--profile", ":temp::auto"]));
+
+        Assert.Contains("chooses a temporary Profile that is only being created", Assert.Single(_logger.Warnings));
+        Assert.Empty(FindTemporaryProfileFolders());
+    }
+
+    [Theory]
+    [InlineData(":temp::temp")]
+    [InlineData(":temp::TEMP")]
+    [InlineData(":temp::temp:debug")]
+    public void Selector_TempCopy_OfTemporarySelector_IsSkipped(string selector)
+    {
+        CreateProfileWithData("debug");
+
+        Assert.Equal("first", SelectProfileNameWithLocations(["--profile", "first", "--profile", selector]));
+
+        Assert.Contains("cannot copy a temporary Profile that is only being created", Assert.Single(_logger.Warnings));
+        Assert.Empty(FindTemporaryProfileFolders());
+    }
+
+    [Theory]
+    [InlineData(":temp:", "needs the Profile to copy")]
+    [InlineData(":temp::bogus", "the selectors to copy by are :last, :default and :auto")]
+    [InlineData(":temp:nothere", "finds no Profile 'nothere' to copy")]
+    [InlineData(":temp:bad/name", "cannot copy 'bad/name', as it cannot name a folder")]
+    public void Selector_TempCopy_WithoutProfileToCopy_IsSkipped(string selector, string expectedWarning)
+    {
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", selector]));
+
+        Assert.Contains(expectedWarning, Assert.Single(_logger.Warnings));
+        Assert.Empty(FindTemporaryProfileFolders());
+    }
+
+    [Fact]
+    public void Selector_TempCopy_WithoutLocations_IsSkipped()
+    {
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName(["--profile", ":temp:default"]));
+
+        Assert.Contains("finds no Profile 'default' to copy", Assert.Single(_logger.Warnings));
+    }
+
+    [Fact]
+    public void Selector_TempCopy_OverriddenByLaterChoice_CopiesNothing()
+    {
+        CreateProfileWithData("debug");
+
+        Assert.Equal("other", SelectProfileNameWithLocations(["--profile", ":temp:debug", "--profile", "other"]));
+
+        Assert.Empty(FindTemporaryProfileFolders());
+    }
+
+    [Fact]
+    public void Selector_TempCopy_OverriddenByLaterCopy_CopiesOnlyThatOne()
+    {
+        CreateProfileWithData("debug");
+        CreateProfileWithData("other");
+
+        var profileName = SelectProfileNameWithLocations(["--profile", ":temp:debug", "--profile", ":temp:other"]);
+
+        AssertIsCopyOf("other", profileName);
+        Assert.Equal([profileName], FindTemporaryProfileFolders());
+    }
+
+    [Fact]
+    public async Task Setup_TempCopy_ContinuesSessionsOfProfileCopied()
+    {
+        Assert.True(CreateLocationProvider().TryGetEngineLocations("debug", out var debugLocations));
+        var debugSession = new PersistedSessionInfo(Guid.NewGuid(), DateTimeOffset.UtcNow, null);
+        await PersistedSessionFile.WriteAsync(_fileSystem, debugLocations.SessionFilePath, debugSession, TestContext.Current.CancellationToken);
+        _fileSystem.AddFile(debugLocations.SettingsFilePath, new MockFileData("{}"));
+        using var services = BuildServices(["--profile", ":temp:debug"], new ShebratHostSettings(EngineName));
+
+        var engineSession = services.GetRequiredService<IShebratSessionManager>().HostRuntimeSession.EngineSession;
+
+        Assert.Matches(TemporaryProfileNamePattern, engineSession.ProfileName);
+        Assert.Equal(debugSession.Id, engineSession.Id);
+        Assert.Equal(debugSession.CreatedAt, engineSession.CreatedAt);
+        Assert.True(_fileSystem.File.Exists(engineSession.Locations!.SettingsFilePath));
+    }
+
     [Fact]
     public void Selector_UnknownSelector_NamesKnownSelectors()
     {
         SelectProfileName(["--profile", ":bogus"]);
 
-        Assert.Contains(":last, :default, :temp and :auto", Assert.Single(_logger.Warnings));
+        Assert.Contains(":last, :default, :temp, :temp:<profile> and :auto", Assert.Single(_logger.Warnings));
     }
 
     [Fact]
