@@ -14,29 +14,10 @@ Shebrat tries to be a leaner alternative to lvl2's pretty heavy core setup, focu
 ## Application Structure
 
 Shebrat comes with some opinions on how applications should be built, though most of them are optional to follow.
+In short, a project's business logic lives in its **Engine**, built with and around Shebrat, and its executables are the Engine's **Hosts**.
+Each run of a Host is a **HostRuntimeSession**, run by a **HostUser** in one of their **Profiles**, and may serve **Clients**.
 
-| Term                | Meaning                                                                                                  |
-|---------------------|----------------------------------------------------------------------------------------------------------|
-| **Core**            | Shared business logic libraries, used by one or more Hosts.                                              |
-| **Host**            | A usage- and platform-specific executable version of an application, using Shebrat to set up its runtime. |
-| **HostRuntime**     | A single execution of a Host.                                                                            |
-| **HostRuntimeUser** | The abstract user executing a HostRuntime. Every Host is always tied to one.                             |
-| **Client**          | A consumer of a Host. Multi-client hosts may have many; single-client hosts have exactly one.            |
-
-### Example
-
-```
-Bookkeeping.Core      ← business logic, references other packages & libraries
- ├─ Bookkeeping.CLI   ← Host (command line executable)
- └─ Bookkeeping.ASP   ← Host (web server executable)
-```
-
-Both `Bookkeeping.CLI` and `Bookkeeping.ASP` are executable Host implementations sharing the same Core.
-
-### Clients
-
-Multi-tenant or multi-client Hosts (like ASP, which is itself a server) may serve further Clients.
-Conceptually, Clients *always* exist in Shebrat. In single-client Hosts there is simply a single proxy Client.
+See [Application Structure](docs/ApplicationStructure.md) for the levels, the settings layers and their default locations.
 
 
 ## Host & Session Management
