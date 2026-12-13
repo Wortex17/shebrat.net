@@ -29,6 +29,15 @@ public class SettingsPersistenceTests
         public Task SaveAsync(IReadOnlyDictionary<string, JsonNode?> settings, CancellationToken cancellationToken = default) => Task.FromException(new IOException("Disk full"));
     }
 
+    private sealed class NoSettingsPersistorService : ISettingsPersistorService
+    {
+        public bool TryCreatePersistor(string layerName, [NotNullWhen(true)] out ISettingsPersistor? persistor)
+        {
+            persistor = null;
+            return false;
+        }
+    }
+
     private const string HostName = "TestHost";
 
     private readonly MockFileSystem _fileSystem = new();
@@ -70,6 +79,16 @@ public class SettingsPersistenceTests
     private static string ExpectedPath(Environment.SpecialFolder folder, params string[] parts)
     {
         return Path.Combine([Environment.GetFolderPath(folder), "shebrat", .. parts, "settings.json"]);
+    }
+
+    private ServiceProvider BuildServices()
+    {
+        return new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IFileSystem>(_fileSystem)
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
+            .AddShebratSettingsSetup([])
+            .BuildServiceProvider();
     }
 
     [Fact]
@@ -689,5 +708,43 @@ public class SettingsPersistenceTests
 
         Assert.Equal(1, settings.GetOrDefaultSettingValue("shared", 0));
         Assert.True(settings.GetSettingsLayerStack().IsPersistable);
+    }
+
+    [Fact]
+    public async Task Service_Save_StoresPersistableLayers()
+    {
+        using (var services = BuildServices())
+        {
+            var settings = services.GetRequiredService<IShebratSettingsService>();
+            settings.GetSettingsLayerStack().SetSettingValueOnLayer(DefaultSettingLayerNames.HostUser, "key", 1);
+            settings.SetSettingValue("runtimeOnly", 1);
+
+            Assert.True(settings.IsPersistable);
+            Assert.Equal([DefaultSettingLayerNames.HostGlobal, DefaultSettingLayerNames.HostUser],
+                settings.GetPersistableLayers().Select(layer => layer.LayerName));
+            await settings.SaveAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(_fileSystem.File.Exists(ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostName)));
+        using var reloadedServices = BuildServices();
+        var reloaded = reloadedServices.GetRequiredService<IShebratSettingsService>();
+        Assert.Equal(1, reloaded.GetOrDefaultSettingValue("key", 0));
+        Assert.False(reloaded.TryGetSettingValueRaw("runtimeOnly", out _));
+    }
+
+    [Fact]
+    public async Task Service_WithoutPersistableLayers_IsNotPersistable()
+    {
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<ISettingsPersistorService, NoSettingsPersistorService>()
+            .AddShebratSettingsSetup([])
+            .BuildServiceProvider();
+        var settings = services.GetRequiredService<IShebratSettingsService>();
+
+        Assert.False(settings.IsPersistable);
+        Assert.Empty(settings.GetPersistableLayers());
+        Assert.Throws<InvalidOperationException>(() => { _ = settings.SaveAsync(TestContext.Current.CancellationToken); });
+        Assert.False(await settings.SaveIfPersistableAsync(TestContext.Current.CancellationToken));
     }
 }

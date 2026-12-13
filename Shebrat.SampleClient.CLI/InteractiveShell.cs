@@ -304,8 +304,7 @@ public class InteractiveShell
             Console.WriteLine("  Usage: settings.save");
             return;
         }
-        var stack = _settings.GetSettingsLayerStack();
-        var layerNames = string.Join(", ", stack.GetPersistableLayers().Select(layer => layer.LayerName));
+        var layerNames = string.Join(", ", _settings.GetPersistableLayers().Select(layer => layer.LayerName));
         if (layerNames.Length == 0)
         {
             Console.WriteLine("  No layer is persistable, nothing was saved");
@@ -313,12 +312,12 @@ public class InteractiveShell
         }
         try
         {
-            await stack.SaveAsync(cancellationToken);
+            await _settings.SaveAsync(cancellationToken);
             Console.WriteLine($"  Saved {layerNames}");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // The stack still saves the other layers when one fails
+            // The other layers are still saved when one fails
             Console.WriteLine($"  Could not save all of {layerNames}: {exception.Message}");
         }
     }

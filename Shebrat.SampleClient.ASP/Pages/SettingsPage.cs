@@ -70,23 +70,23 @@ public static class SettingsPage
 
     public static async Task<IResult> PostSave(IShebratSettingsService settings, CancellationToken cancellationToken)
     {
-        var message = await SaveSettingsAsync(settings.GetSettingsLayerStack(), cancellationToken);
+        var message = await SaveSettingsAsync(settings, cancellationToken);
         return Results.LocalRedirect($"{Path}?message={Uri.EscapeDataString(message)}");
     }
 
-    private static async Task<string> SaveSettingsAsync(SettingsLayerStack stack, CancellationToken cancellationToken)
+    private static async Task<string> SaveSettingsAsync(IShebratSettingsService settings, CancellationToken cancellationToken)
     {
-        var layerNames = string.Join(", ", stack.GetPersistableLayers().Select(layer => layer.LayerName));
+        var layerNames = string.Join(", ", settings.GetPersistableLayers().Select(layer => layer.LayerName));
         if (layerNames.Length == 0)
             return "Nothing was saved: no layer is persistable.";
         try
         {
-            await stack.SaveAsync(cancellationToken);
+            await settings.SaveAsync(cancellationToken);
             return $"Saved {layerNames}.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // The stack still saves the other layers when one fails
+            // The other layers are still saved when one fails
             return $"Could not save all of {layerNames}: {exception.Message}";
         }
     }

@@ -48,6 +48,22 @@ public class ShebratSettingsService : IShebratSettingsService
         return GetSettingsLayerStack().RemoveSettingValue(key);
     }
 
+    /// <summary>
+    /// Whether any writable layer of the stack is persistable
+    /// </summary>
+    public bool IsPersistable => GetSettingsLayerStack().IsPersistable;
+
+    /// <inheritdoc cref="SettingsLayerStack.SaveAsync"/>
+    public Task SaveAsync(CancellationToken cancellationToken = default)
+    {
+        return GetSettingsLayerStack().SaveAsync(cancellationToken);
+    }
+
+    public List<IPersistableSettingsLayer> GetPersistableLayers()
+    {
+        return GetSettingsLayerStack().GetPersistableLayers();
+    }
+
     public SettingsLayerStack GetSettingsLayerStack()
     {
         return _settingsLayerStack;
