@@ -10,7 +10,8 @@ namespace Shebrat.Core.Sessions;
 /// see <see cref="ShebratHostSettings.ProfileEnvironmentVariable"/>, else <see cref="CoreHostRuntimeSessionFactory.DefaultProfileName"/>.
 /// Names are lowercase, like the folders of the Profiles; a name that cannot name a folder is skipped.
 /// <list type="bullet">
-/// <item>A name starting with <see cref="SelectorPrefix"/> is a selector: <see cref="LastProfileSelector"/>, <see cref="DefaultProfileSelector"/> or <see cref="AutoProfileSelector"/></item>
+/// <item>A name starting with <see cref="SelectorPrefix"/> is a selector: <see cref="LastProfileSelector"/>, <see cref="DefaultProfileSelector"/>,
+/// <see cref="TemporaryProfileSelector"/> or <see cref="AutoProfileSelector"/></item>
 /// <item>A name starting with <see cref="ReservedPrefix"/> only chooses a Profile that exists already, as such names are reserved for Profiles of their own kind</item>
 /// </list>
 /// </summary>
@@ -21,7 +22,7 @@ public class LaunchProfileSelectorService : IProfileSelectorService
     public const char ReservedPrefix = '.';
 
     /// <summary>
-    /// Chooses the Profile the Host ran in last, see <see cref="PersistedHostState.LastProfileName"/>
+    /// Chooses the Profile the Host ran in last, see <see cref="PersistedHostState.LastProfileName"/>; never a temporary one
     /// </summary>
     public const string LastProfileSelector = ":last";
 
@@ -30,6 +31,19 @@ public class LaunchProfileSelectorService : IProfileSelectorService
     /// Unlike <see cref="AutoProfileSelector"/>, it leaves no choice to the environment variable.
     /// </summary>
     public const string DefaultProfileSelector = ":default";
+
+    /// <summary>
+    /// Chooses a new temporary Profile, named <see cref="TemporaryProfilePrefix"/> and a random part
+    /// </summary>
+    public const string TemporaryProfileSelector = ":temp";
+
+    public const string TemporaryProfilePrefix = ".temp-";
+
+    /// <returns>Whether the Profile is a temporary one, as created by <see cref="TemporaryProfileSelector"/></returns>
+    public static bool IsTemporaryProfileName(string profileName)
+    {
+        return profileName.StartsWith(TemporaryProfilePrefix, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// Chooses as if no Profile was given here
@@ -130,12 +144,17 @@ public class LaunchProfileSelectorService : IProfileSelectorService
                 profileName = DefaultProfileName;
                 return ChoiceKind.Profile;
             }
+            if (string.Equals(value, TemporaryProfileSelector, StringComparison.OrdinalIgnoreCase))
+            {
+                profileName = CreateTemporaryProfileName();
+                return ChoiceKind.Profile;
+            }
             if (string.Equals(value, LastProfileSelector, StringComparison.OrdinalIgnoreCase))
             {
                 profileName = ReadLastProfileName(source, errors);
                 return profileName is null ? ChoiceKind.Skipped : ChoiceKind.Profile;
             }
-            errors.Add($"{source} '{value}' is no known selector; the known ones are {LastProfileSelector}, {DefaultProfileSelector} and {AutoProfileSelector}");
+            errors.Add($"{source} '{value}' is no known selector; the known ones are {LastProfileSelector}, {DefaultProfileSelector}, {TemporaryProfileSelector} and {AutoProfileSelector}");
             return ChoiceKind.Skipped;
         }
 
@@ -145,13 +164,31 @@ public class LaunchProfileSelectorService : IProfileSelectorService
             errors.Add($"{source} '{value}' cannot name a Profile, as it cannot name a folder");
             return ChoiceKind.Skipped;
         }
-        if (profileName.StartsWith(ReservedPrefix) && !ProfileExists(profileName))
+        if (IsReservedForNewProfile(profileName))
         {
             errors.Add($"{source} '{value}' cannot name a new Profile, as names starting with '{ReservedPrefix}' are reserved");
             profileName = null;
             return ChoiceKind.Skipped;
         }
         return ChoiceKind.Profile;
+    }
+
+    /// <returns>Whether the name is reserved and its Profile does not exist, so choosing it would create a Profile by a reserved name</returns>
+    private bool IsReservedForNewProfile(string profileName)
+    {
+        return profileName.StartsWith(ReservedPrefix) && !ProfileExists(profileName);
+    }
+
+    /// <returns>The name of a Profile that does not exist yet</returns>
+    private string CreateTemporaryProfileName()
+    {
+        while (true)
+        {
+            // Short enough to type, and a clash with an existing Profile is just tried again
+            var profileName = $"{TemporaryProfilePrefix}{Guid.NewGuid():N}"[..(TemporaryProfilePrefix.Length + 8)];
+            if (!ProfileExists(profileName))
+                return profileName;
+        }
     }
 
     private bool ProfileExists(string profileName)
@@ -187,7 +224,20 @@ public class LaunchProfileSelectorService : IProfileSelectorService
         var profileName = ShebratDataFolders.ToFolderName(_fileSystem, state.LastProfileName);
         if (profileName is null || profileName.StartsWith(SelectorPrefix))
         {
-            errors.Add($"{source} {LastProfileSelector} finds '{state.LastProfileName}' in '{filePath}', which cannot name a Profile");
+            errors.Add($"{source} {LastProfileSelector} found profile name '{state.LastProfileName}' in '{filePath}', which cannot name a Profile");
+            return null;
+        }
+        // Temporary Profiles are not recorded, so one found here was written by hand or by an older version
+        if (IsTemporaryProfileName(profileName))
+        {
+            errors.Add($"{source} {LastProfileSelector} found temporary Profile '{profileName}', which it never chooses");
+            return null;
+        }
+        // A reserved Profile that was removed since is gone for good; choosing it would create it again by its reserved name
+        if (IsReservedForNewProfile(profileName))
+        {
+            errors.Add($"{source} {LastProfileSelector} found profile '{profileName}', which no longer exists and cannot be created again, " +
+                $"as names starting with '{ReservedPrefix}' are reserved");
             return null;
         }
         return profileName;

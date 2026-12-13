@@ -333,6 +333,50 @@ public class ProfileSelectorTests
     }
 
     [Fact]
+    public void Selector_Last_WithRecordedTemporaryProfile_IsSkipped()
+    {
+        CreateProfileFolder(".temp-12345678");
+        WriteHostStateFile("""{ "lastProfileName": ".temp-12345678" }""");
+
+        Assert.Equal("first", SelectProfileNameWithLocations(["--profile", "first", "--profile", ":last"]));
+
+        Assert.Contains("found temporary Profile '.temp-12345678', which it never chooses", Assert.Single(_logger.Warnings));
+    }
+
+    [Fact]
+    public void Selector_Last_WithRecordedReservedProfileThatNoLongerExists_IsSkipped()
+    {
+        WriteHostStateFile("""{ "lastProfileName": ".gone" }""");
+
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", ":last"]));
+
+        Assert.Contains("which no longer exists and cannot be created again", Assert.Single(_logger.Warnings));
+    }
+
+    [Fact]
+    public void Selector_Last_WithRecordedReservedProfileThatExists_ChoosesIt()
+    {
+        CreateProfileFolder(".existing");
+        WriteHostStateFile("""{ "lastProfileName": ".existing" }""");
+
+        Assert.Equal(".existing", SelectProfileNameWithLocations(["--profile", ":last"]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Theory]
+    [InlineData(".temp-12345678", true)]
+    [InlineData(".temp-", true)]
+    [InlineData(".temp", false)]
+    [InlineData(".temporary", false)]
+    [InlineData("temp-12345678", false)]
+    [InlineData("my.temp-12345678", false)]
+    [InlineData("default", false)]
+    public void IsTemporaryProfileName_MatchesNamesOfTemp(string profileName, bool expected)
+    {
+        Assert.Equal(expected, LaunchProfileSelectorService.IsTemporaryProfileName(profileName));
+    }
+
+    [Fact]
     public void Selector_Last_WithoutLocations_IsSkipped()
     {
         Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileName(["--profile", ":last"]));
@@ -415,12 +459,103 @@ public class ProfileSelectorTests
         Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", ":default"]));
     }
 
+    private const string TemporaryProfileNamePattern = @"^\.temp-[0-9a-f]{8}$";
+
+    [Theory]
+    [InlineData("--profile", ":temp")]
+    [InlineData("--profile", ":TEMP")]
+    [InlineData("--profile=:temp")]
+    public void Selector_Temp_ChoosesNewTemporaryProfile(params string[] args)
+    {
+        var profileName = SelectProfileNameWithLocations(args);
+
+        Assert.Matches(TemporaryProfileNamePattern, profileName);
+        Assert.StartsWith(LaunchProfileSelectorService.TemporaryProfilePrefix, profileName);
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Fact]
+    public void Selector_Temp_ByEnvironmentVariable()
+    {
+        _environment[EnvironmentVariable] = ":temp";
+
+        Assert.Matches(TemporaryProfileNamePattern, SelectProfileNameWithLocations([]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Fact]
+    public void Selector_Temp_WithoutLocations_ChoosesTemporaryProfile()
+    {
+        Assert.Matches(TemporaryProfileNamePattern, SelectProfileName(["--profile", ":temp"]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Fact]
+    public void Selector_Temp_ChoosesAnotherProfileEachTime()
+    {
+        var profileNames = Enumerable.Range(0, 20).Select(_ => SelectProfileNameWithLocations(["--profile", ":temp"])).ToList();
+
+        Assert.Equal(profileNames.Count, profileNames.Distinct().Count());
+    }
+
+    [Fact]
+    public void Selector_Temp_OverridesEnvironmentVariable()
+    {
+        _environment[EnvironmentVariable] = "fromenvironment";
+
+        Assert.Matches(TemporaryProfileNamePattern, SelectProfileNameWithLocations(["--profile", ":temp"]));
+    }
+
+    [Fact]
+    public void Selector_Temp_IsOverriddenByLaterOption()
+    {
+        Assert.Equal("later", SelectProfileNameWithLocations(["--profile", ":temp", "--profile", "later"]));
+    }
+
+    [Fact]
+    public void Selector_Temp_LogsGeneratedName()
+    {
+        var profileName = SelectProfileNameWithLocations(["--profile", ":temp"]);
+
+        Assert.Equal($"Chose Profile {profileName} by the command line option --profile :temp", Assert.Single(_logger.Informations));
+    }
+
+    [Fact]
+    public void Selector_TemporaryProfile_CanBeChosenAgainByName()
+    {
+        var profileName = SelectProfileNameWithLocations(["--profile", ":temp"]);
+        CreateProfileFolder(profileName);
+
+        Assert.Equal(profileName, SelectProfileNameWithLocations(["--profile", profileName]));
+        Assert.Empty(_logger.Warnings);
+    }
+
+    [Fact]
+    public void Selector_TemporaryProfileName_CannotBeGivenForNewProfile()
+    {
+        Assert.Equal(CoreHostRuntimeSessionFactory.DefaultProfileName, SelectProfileNameWithLocations(["--profile", ".temp-12345678"]));
+
+        Assert.Contains("cannot name a new Profile", Assert.Single(_logger.Warnings));
+    }
+
+    [Fact]
+    public void Setup_Temp_RunsInNewTemporaryProfile()
+    {
+        using var services = BuildServices(["--profile", ":temp"], new ShebratHostSettings(EngineName));
+
+        var engineSession = services.GetRequiredService<IShebratSessionManager>().HostRuntimeSession.EngineSession;
+
+        Assert.Matches(TemporaryProfileNamePattern, engineSession.ProfileName);
+        Assert.Equal(engineSession.ProfileName, _fileSystem.Path.GetFileName(engineSession.Locations!.FolderPath));
+        Assert.True(engineSession.IsPersistable);
+    }
+
     [Fact]
     public void Selector_UnknownSelector_NamesKnownSelectors()
     {
         SelectProfileName(["--profile", ":bogus"]);
 
-        Assert.Contains(":last, :default and :auto", Assert.Single(_logger.Warnings));
+        Assert.Contains(":last, :default, :temp and :auto", Assert.Single(_logger.Warnings));
     }
 
     [Fact]
@@ -565,6 +700,43 @@ public class ProfileSelectorTests
 
         Assert.Equal("first", ReadLastProfileName("FirstHost"));
         Assert.Equal("second", ReadLastProfileName("SecondHost"));
+    }
+
+    private async Task RunAsync(params string[] args)
+    {
+        using var services = BuildServices(args, new ShebratHostSettings(EngineName));
+        var manager = services.GetRequiredService<IShebratSessionManager>();
+        await manager.StartAsync(TestContext.Current.CancellationToken);
+        await manager.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Setup_Temp_KeepsLastProfile()
+    {
+        await RunAsync("--profile", "debug");
+
+        await RunAsync("--profile", ":temp");
+
+        Assert.Equal("debug", ReadLastProfileName());
+    }
+
+    [Fact]
+    public async Task Setup_Temp_WithoutEarlierRun_RecordsNothing()
+    {
+        await RunAsync("--profile", ":temp");
+
+        Assert.False(_fileSystem.File.Exists(GetHostStateFilePath()));
+    }
+
+    [Fact]
+    public async Task Setup_LastAfterTemp_ContinuesProfileBefore()
+    {
+        await RunAsync("--profile", "debug");
+        await RunAsync("--profile", ":temp");
+
+        using var services = BuildServices(["--profile", ":last"], new ShebratHostSettings(EngineName));
+
+        Assert.Equal("debug", services.GetRequiredService<IShebratSessionManager>().HostRuntimeSession.EngineSession.ProfileName);
     }
 
     [Fact]

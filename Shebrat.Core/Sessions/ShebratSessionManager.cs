@@ -6,7 +6,7 @@ namespace Shebrat.Core.Sessions;
 
 /// <summary>
 /// Creates the sessions and stores the persistable ones when the host starts and stops, and finds the stored sessions of all Profiles.
-/// On start, it records the Profile as the last one of the Host.
+/// On start, it records the Profile as the last one of the Host, unless it is temporary.
 /// The Profile stays locked until the host stops or the manager is disposed.
 /// </summary>
 public class ShebratSessionManager : IShebratSessionManager, IDisposable
@@ -155,6 +155,12 @@ public class ShebratSessionManager : IShebratSessionManager, IDisposable
         // A Profile that keeps no data could not be continued, so it is not recorded
         if (!engineSession.IsPersistable || _locationProvider is null || !_locationProvider.TryGetHostStateFilePath(out var filePath))
             return;
+        // A temporary Profile is not meant to be continued, so the Profile recorded before stays the last one
+        if (LaunchProfileSelectorService.IsTemporaryProfileName(engineSession.ProfileName))
+        {
+            _logger.LogDebug("Kept the last Profile of the Host, as {ProfileName} is temporary", engineSession.ProfileName);
+            return;
+        }
         try
         {
             await PersistedHostStateFile.WriteAsync(_fileSystem, filePath, new PersistedHostState(engineSession.ProfileName), cancellationToken);

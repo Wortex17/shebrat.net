@@ -111,11 +111,14 @@ Names starting with `:` are selectors instead of names:
   Each Host records it in `hosts/<host>/host-state.json` next to its `HostUser` layer, as the settings cannot be read before the Profile is chosen.
 * `:default` chooses the designated default Profile, `default`, without needing its name.
   It stays right even where the default differs or `:auto` chooses otherwise.
+* `:temp` chooses a new temporary Profile, named `.temp-` and a random part, eg. `.temp-3f9a2c1d`.
+  It is never recorded as the last Profile, so `:last` keeps choosing the Profile the Host ran in before.
 * `:auto` chooses as if no Profile was given, eg. `--profile :auto` leaves the choice to the environment variable or the default.
 
 The chosen Profile is logged, and CLI Hosts should print it, so scripts running them can tell which Profile was used.
 
 Names starting with `.` are reserved for Profiles of their own kind, eg. temporary ones, so no new Profile may be created by such a name.
+This holds for every way of choosing: a `.` Profile that no longer exists is skipped, also when `:last` or `:auto` would choose it.
 
 
 ## One HostRuntimeSession per Profile
