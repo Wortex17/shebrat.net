@@ -25,6 +25,7 @@ public static class ShebratSettingsServiceCollectionExtensions
             serviceProvider.GetRequiredService<IFileSystem>(), serviceProvider.GetRequiredService<IHostEnvironment>(), engineName));
         services.TryAddSingleton<ISettingsPersistorService, SettingsPersistorService>();
         services.TryAddSingleton<IShebratDefaultSettingsFactoryService, ShebratDefaultSettingsFactoryService>();
+        services.TryAddSingleton<IShebratSettingsRegistryFactoryService, ShebratSettingsRegistryFactoryService>();
         services.TryAddScoped<IShebratSettingsSetupService>(serviceProvider => ActivatorUtilities.CreateInstance<ShebratSettingsDefaultSetupService>(serviceProvider, [args]));
         services.TryAddSingleton<IShebratSettingsService, ShebratSettingsService>();
         return services;

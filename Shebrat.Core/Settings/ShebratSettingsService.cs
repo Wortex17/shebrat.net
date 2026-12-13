@@ -10,10 +10,11 @@ public class ShebratSettingsService : IShebratSettingsService
     public ShebratSettingsService(IServiceProvider services, ILogger<ShebratSettingsService> logger)
     {
         logger.LogInformation("Performing Shebrat settings setup");
+        Registry = services.GetRequiredService<IShebratSettingsRegistryFactoryService>().CreateRegistry();
         using (var serviceScope = services.CreateScope())
         {
             var setupService = serviceScope.ServiceProvider.GetRequiredService<IShebratSettingsSetupService>();
-            _settingsLayerStack = setupService.CreateSettingsLayerStack();
+            _settingsLayerStack = setupService.CreateSettingsLayerStack(Registry);
         }
         logger.LogInformation("Shebrat settings setup complete");
     }
@@ -66,6 +67,8 @@ public class ShebratSettingsService : IShebratSettingsService
     {
         return GetSettingsLayerStack().GetPersistableLayers();
     }
+
+    public ISettingsRegistry Registry { get; }
 
     public SettingsLayerStack GetSettingsLayerStack()
     {

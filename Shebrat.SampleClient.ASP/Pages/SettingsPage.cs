@@ -12,17 +12,21 @@ public static class SettingsPage
     public const string SavePath = "/settings/save";
 
     /// <summary>
-    /// Lists the layers and how they are stored, then all settings with their values and the layers that define them,
+    /// Lists the layers and how they are stored, then all settings with their values, the layers that define them and their descriptions,
     /// like the CLI sample's <c>settings.list -d</c>,
     /// and offers a form to set one, like <c>settings.set</c>, which posts to <see cref="Post"/>
     /// </summary>
     /// <param name="message">The result of the last form submission</param>
-    public static IResult Get(IShebratSettingsService settings, string? message)
+    /// <param name="all">Also lists the declared settings that are not set, like <c>settings.list -a</c></param>
+    public static IResult Get(IShebratSettingsService settings, string? message, bool? all)
     {
+        var listAll = all ?? false;
         var stack = settings.GetSettingsLayerStack();
-        List<string> keys = [];
-        settings.FindReadableSettingsKeys(keys);
-        keys.Sort(StringComparer.Ordinal);
+        var keySet = new HashSet<string>(StringComparer.Ordinal);
+        settings.FindReadableSettingsKeys(keySet);
+        if (listAll)
+            keySet.UnionWith(settings.Registry.GetDeclarations().Select(declaration => declaration.Key));
+        var keys = keySet.Order(StringComparer.Ordinal).ToList();
         var keyLayers = stack.FindReadableSettingsKeyLayers();
 
         var body = new StringBuilder();
@@ -33,20 +37,24 @@ public static class SettingsPage
         AppendSetForm(body, stack);
         AppendLayers(body, stack);
         body.AppendLine("<h2>All settings</h2>");
+        body.AppendLine(listAll
+            ? $"""<p>Set and declared settings. <a href="{Path}">Show the set settings only</a></p>"""
+            : $"""<p>Set settings. <a href="{Path}?all=true">Also show declared settings that are not set</a></p>""");
         if (keys.Count == 0)
         {
-            body.AppendLine("<p>No settings are set</p>");
+            body.AppendLine(listAll ? "<p>No settings are set or declared</p>" : "<p>No settings are set</p>");
         }
         else
         {
             body.AppendLine("<table>");
-            body.AppendLine("<thead><tr><th>Key</th><th>Value</th><th>Layers</th></tr></thead>");
+            body.AppendLine("<thead><tr><th>Key</th><th>Value</th><th>Layers</th><th>Description</th></tr></thead>");
             body.AppendLine("<tbody>");
             foreach (var key in keys)
             {
-                var value = settings.TryGetSettingValueRaw(key, out var rawValue) ? ToJson(rawValue) : "(removed since)";
-                var layerNames = keyLayers.TryGetValue(key, out var layers) ? string.Join(" < ", layers.Select(layer => layer.LayerName)) : "(removed since)";
-                body.AppendLine($"<tr><td><code>{Encode(key)}</code></td><td><code>{Encode(value)}</code></td><td>{Encode(layerNames)}</td></tr>");
+                var value = settings.TryGetSettingValueRaw(key, out var rawValue) ? ToJson(rawValue) : "(not set)";
+                var layerNames = keyLayers.TryGetValue(key, out var layers) ? string.Join(" < ", layers.Select(layer => layer.LayerName)) : "-";
+                var description = settings.Registry.TryGetDeclaration(key, out var declaration) ? declaration.Description ?? "-" : "(not declared)";
+                body.AppendLine($"<tr><td><code>{Encode(key)}</code></td><td><code>{Encode(value)}</code></td><td>{Encode(layerNames)}</td><td>{Encode(description)}</td></tr>");
             }
             body.AppendLine("</tbody>");
             body.AppendLine("</table>");

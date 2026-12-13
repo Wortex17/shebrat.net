@@ -3,6 +3,31 @@
 public static class SettingsExtensions
 {
     /// <summary>
+    /// Declares the setting <paramref name="key"/>
+    /// </summary>
+    /// <inheritdoc cref="ISettingsRegistry.Declare"/>
+    public static SettingDeclaration Declare(this ISettingsRegistry registry, string key, string? description = null)
+    {
+        var declaration = new SettingDeclaration(key, description);
+        registry.Declare(declaration);
+        return declaration;
+    }
+
+    /// <summary>
+    /// Declares the setting <paramref name="key"/> unless it is declared already, eg. by another module
+    /// </summary>
+    /// <returns>Whether the setting was declared now</returns>
+    /// <exception cref="ArgumentException">The key is invalid</exception>
+    public static bool TryDeclare(this ISettingsRegistry registry, string key, string? description = null)
+    {
+        if (registry.IsDeclared(key))
+            return false;
+        // Another thread may still declare the key in between, then this throws like Declare
+        registry.Declare(key, description);
+        return true;
+    }
+
+    /// <summary>
     /// Gets the value of <paramref name="key"/>, or <paramref name="fallback"/> if there is none.
     /// </summary>
     /// <exception cref="InvalidOperationException">The value cannot be read as <typeparamref name="T"/></exception>

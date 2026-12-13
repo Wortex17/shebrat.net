@@ -85,7 +85,7 @@ public class DefaultSettingsFactoryTests
             layer.SetSettingValue("key", 1);
         });
 
-        var stack = DefaultSettingLayerSetup.CreateStack([], null, factory, out _, out _);
+        var stack = DefaultSettingLayerSetup.CreateStack([], null, factory, null, out _, out _);
 
         Assert.Equal(DefaultSettingLayerNames.HostDefault, layerName);
         Assert.Equal(1, stack.GetOrDefaultSettingValue("key", 0));
@@ -111,7 +111,7 @@ public class DefaultSettingsFactoryTests
     {
         var factory = new InlineFactory(layer => layer.SetSettingValue("key", 1));
 
-        var stack = DefaultSettingLayerSetup.CreateStack(["--setting:key=2"], null, factory, out _, out _);
+        var stack = DefaultSettingLayerSetup.CreateStack(["--setting:key=2"], null, factory, null, out _, out _);
 
         Assert.Equal(2, stack.GetOrDefaultSettingValue("key", 0));
     }

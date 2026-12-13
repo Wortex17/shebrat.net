@@ -8,12 +8,12 @@ namespace Shebrat.Core.Settings;
 
 public class ShebratSettingsDefaultSetupService(IServiceProvider services, ILogger<ShebratSettingsDefaultSetupService> logger, IReadOnlyList<string> args) : IShebratSettingsSetupService
 {
-    public SettingsLayerStack CreateSettingsLayerStack()
+    public SettingsLayerStack CreateSettingsLayerStack(ISettingsRegistry? registry)
     {
         // Optional; without it, no layer is persistable
         var persistorService = services.GetService<ISettingsPersistorService>();
         var defaultSettingsFactory = new RegisteredDefaultSettingsFactory(services);
-        var stack = DefaultSettingLayerSetup.CreateStack(args, persistorService, defaultSettingsFactory, out var argumentErrors, out var persistenceErrors);
+        var stack = DefaultSettingLayerSetup.CreateStack(args, persistorService, defaultSettingsFactory, registry, out var argumentErrors, out var persistenceErrors);
         if (argumentErrors.Count > 0)
             LogUtils.LogListWithPrefixes(logger, "Skipped a command line option: ", argumentErrors);
         if (persistenceErrors.Count > 0)

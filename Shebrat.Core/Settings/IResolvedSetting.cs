@@ -16,6 +16,17 @@ public interface IResolvedSetting
     IReadOnlyList<ResolvedSettingLayer> Layers { get; }
 
     /// <summary>
+    /// The declaration of the setting at the time it was resolved
+    /// </summary>
+    SettingDeclaration? Declaration { get; }
+
+    /// <summary>
+    /// Whether the setting was declared when it was resolved, set or not
+    /// </summary>
+    [MemberNotNullWhen(true, nameof(Declaration))]
+    bool IsDeclared { get; }
+
+    /// <summary>
     /// Gets the resolved value as <typeparamref name="T"/>.
     /// </summary>
     /// <returns>False if there is no value, or it is <c>null</c></returns>

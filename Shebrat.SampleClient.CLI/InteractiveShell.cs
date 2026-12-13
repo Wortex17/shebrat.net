@@ -27,9 +27,9 @@ public class InteractiveShell
         AddAction(new ShellAction(["quit", "exit", "q"], "", "Quits the program", (_, _) => Task.FromResult(false)));
         AddAction(new ShellAction(["help", "?"], "", "Lists the actions", Sync(_ => WriteHelp())));
         AddAction(new ShellAction(["version"], "", "Shows version information", Sync(_ => WriteVersion())));
-        AddAction(new ShellAction(["settings.list"], "[-d]", "Lists the layers and how they are stored, then all settings with their values; -d also lists the layers that define them", Sync(ListSettings)));
+        AddAction(new ShellAction(["settings.list"], SettingsListUsage, "Lists the layers and how they are stored, then all settings with their values; -d also lists the layers that define them and the descriptions of declared settings; -a also lists declared settings that are not set", Sync(ListSettings)));
         AddAction(new ShellAction(["settings.get"], "<key>", "Shows the value of a setting", Sync(GetSetting)));
-        AddAction(new ShellAction(["settings.resolve"], "<key>", "Shows the value of a setting and the layers that define it", Sync(ResolveSetting)));
+        AddAction(new ShellAction(["settings.resolve"], "<key>", "Shows the value of a setting, whether it is declared, and the layers that define it", Sync(ResolveSetting)));
         var defaultLayerName = settings.GetSettingsLayerStack().DefaultWritableLayer?.LayerName ?? "the default layer";
         AddAction(new ShellAction(["settings.set"], SettingSetUsage, $"Sets a setting in {defaultLayerName} or the given layer. Type auto (default) reads the value as JSON if possible, otherwise as text; str always as text", Sync(SetSetting)));
         AddAction(new ShellAction(["settings.save"], "", "Saves the persistable layers, so their settings are loaded on the next start", async (arguments, cancellationToken) => { await SaveSettingsAsync(arguments, cancellationToken); return true; }));
@@ -85,6 +85,7 @@ public class InteractiveShell
     }
 
 
+    private const string SettingsListUsage = "[-d|--detailed] [-a|--all]";
     private const string SettingSetUsage = "[-l <layer>] [-t auto|str] <key> <value>";
 
     private const StringSplitOptions SplitOptions = StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries;
@@ -135,55 +136,57 @@ public class InteractiveShell
 
     private void ListSettings(string arguments)
     {
-        bool detailed;
-        switch (arguments)
+        var detailed = false;
+        var all = false;
+        foreach (var option in arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            case "":
-                detailed = false;
-                break;
-            case "-d" or "--detailed":
-                detailed = true;
-                break;
-            default:
-                Console.WriteLine("  Usage: settings.list [-d]");
-                return;
+            switch (option)
+            {
+                case "-d" or "--detailed":
+                    detailed = true;
+                    break;
+                case "-a" or "--all":
+                    all = true;
+                    break;
+                default:
+                    Console.WriteLine($"  Usage: settings.list {SettingsListUsage}");
+                    return;
+            }
         }
 
         WriteLayers();
         Console.WriteLine();
-        List<string> keys = [];
-        _settings.FindReadableSettingsKeys(keys);
-        if (keys.Count == 0)
+        var keySet = new HashSet<string>(StringComparer.Ordinal);
+        _settings.FindReadableSettingsKeys(keySet);
+        if (all)
+            keySet.UnionWith(_settings.Registry.GetDeclarations().Select(declaration => declaration.Key));
+        if (keySet.Count == 0)
         {
-            Console.WriteLine("  No settings are set");
+            Console.WriteLine(all ? "  No settings are set or declared" : "  No settings are set");
             return;
         }
-        keys.Sort(StringComparer.Ordinal);
-        var values = keys.ToDictionary(key => key, key => _settings.TryGetSettingValueRaw(key, out var rawValue) ? ToJson(rawValue) : "(removed since)");
-        var keyWidth = keys.Max(key => key.Length);
+        var keys = keySet.Order(StringComparer.Ordinal).ToList();
+        var values = keys.ToDictionary(key => key, key => _settings.TryGetSettingValueRaw(key, out var rawValue) ? ToJson(rawValue) : "(not set)");
         if (!detailed)
         {
+            var keyWidth = keys.Max(key => key.Length);
             foreach (var key in keys)
                 Console.WriteLine($"  {key.PadRight(keyWidth)}  {values[key]}");
             return;
         }
 
         var keyLayers = _settings.GetSettingsLayerStack().FindReadableSettingsKeyLayers();
-        const string keyHeader = "Key";
-        const string valueHeader = "Value";
-        keyWidth = Math.Max(keyWidth, keyHeader.Length);
-        var valueWidth = Math.Max(values.Values.Max(value => value.Length), valueHeader.Length);
-        Console.WriteLine($"  {keyHeader.PadRight(keyWidth)}  {valueHeader.PadRight(valueWidth)}  Layers");
-        foreach (var key in keys)
+        WriteTable("  ", ["Key", "Value", "Layers", "Description"], keys.Select(key => new[]
         {
-            var layerNames = keyLayers.TryGetValue(key, out var layers) ? string.Join(" < ", layers.Select(layer => layer.LayerName)) : "(removed since)";
-            Console.WriteLine($"  {key.PadRight(keyWidth)}  {values[key].PadRight(valueWidth)}  {layerNames}");
-        }
+            key,
+            values[key],
+            keyLayers.TryGetValue(key, out var layers) ? string.Join(" < ", layers.Select(layer => layer.LayerName)) : "-",
+            DescribeDeclaration(key),
+        }).ToList());
     }
 
     private void WriteLayers()
     {
-        string[] headers = ["Layer", "Writable", "Read-only", "Memory-only", "Persistable", "Read-only storage", "Storage"];
         var rows = SettingsLayerInspection.Inspect(_settings.GetSettingsLayerStack().ReadableLayers).Select(layer => new[]
         {
             layer.LayerName,
@@ -194,10 +197,22 @@ public class InteractiveShell
             layer.PersistorLocation is null ? "-" : YesNo(layer.IsPersistorReadOnly),
             layer.PersistorLocation ?? "-",
         }).ToList();
-        var widths = headers.Select((header, column) => rows.Select(row => row[column].Length).Append(header.Length).Max()).ToArray();
         Console.WriteLine("  Layers, lowest priority first:");
+        WriteTable("    ", ["Layer", "Writable", "Read-only", "Memory-only", "Persistable", "Read-only storage", "Storage"], rows);
+    }
+
+    private static void WriteTable(string indent, string[] headers, List<string[]> rows)
+    {
+        var widths = headers.Select((header, column) => rows.Select(row => row[column].Length).Append(header.Length).Max()).ToArray();
         foreach (var row in rows.Prepend(headers))
-            Console.WriteLine($"    {string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd()}");
+            Console.WriteLine($"{indent}{string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd()}");
+    }
+
+    private string DescribeDeclaration(string key)
+    {
+        if (!_settings.Registry.TryGetDeclaration(key, out var declaration))
+            return "(not declared)";
+        return declaration.Description ?? "-";
     }
 
     private static string YesNo(bool value)
@@ -218,12 +233,15 @@ public class InteractiveShell
         if (!TrySplitArguments(arguments, 1, "settings.resolve <key>", out var parts))
             return;
         var resolved = _settings.GetSettingsLayerStack().Resolve(parts[0]);
+        var declared = resolved.IsDeclared ? $"yes, {resolved.Declaration.Description ?? "without description"}" : "no";
         if (!resolved.TryGetValueRaw(out var rawValue))
         {
             Console.WriteLine($"  {resolved.Key} is not set in any layer");
+            Console.WriteLine($"  Declared: {declared}");
             return;
         }
         Console.WriteLine($"  {resolved.Key} = {ToJson(rawValue)}");
+        Console.WriteLine($"  Declared: {declared}");
         Console.WriteLine("  Layers:");
         var layerNameWidth = resolved.Layers.Max(entry => entry.Layer.LayerName.Length);
         foreach (var entry in resolved.Layers)

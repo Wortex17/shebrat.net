@@ -11,6 +11,7 @@ public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettings
     public IReadOnlyList<IReadableSettingsLayer> ReadableLayers { get; }
     public IReadOnlyList<IWritableSettingsLayer> WritableLayers { get; }
     public IWritableSettingsLayer? DefaultWritableLayer { get; }
+    public ISettingsRegistry? Registry { get; }
 
     /// <summary>
     /// Whether any writable layer is persistable
@@ -28,9 +29,11 @@ public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettings
     /// The layer that <see cref="SetSettingValue{T}"/>, <see cref="SetSettingValueRaw"/> and <see cref="RemoveSettingValue"/> write to.
     /// Without one, only the methods naming a layer can write.
     /// </param>
+    /// <param name="registry">Tells whether a resolved setting is declared</param>
     /// <exception cref="ArgumentException">The layer names are not unique, or there is no writable layer named <paramref name="defaultWritableLayerName"/></exception>
-    public SettingsLayerStack(IEnumerable<IReadableSettingsLayer> layers, string? defaultWritableLayerName = null)
+    public SettingsLayerStack(IEnumerable<IReadableSettingsLayer> layers, string? defaultWritableLayerName = null, ISettingsRegistry? registry = null)
     {
+        Registry = registry;
         ReadableLayers = [.. layers];
         var duplicateNames = ReadableLayers.GroupBy(layer => layer.LayerName).Where(group => group.Count() > 1).Select(group => group.Key).ToList();
         if (duplicateNames.Count > 0)
@@ -87,7 +90,7 @@ public class SettingsLayerStack : IReadableSettingsLayerStack, IWritableSettings
 
     public IResolvedSetting Resolve(string key)
     {
-        return SettingsUtil.ResolveSettingInStack(key, ReadableLayers);
+        return SettingsUtil.ResolveSettingInStack(key, ReadableLayers, Registry);
     }
     
     /// <summary>

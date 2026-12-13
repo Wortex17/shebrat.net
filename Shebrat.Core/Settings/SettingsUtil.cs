@@ -34,7 +34,8 @@ internal static class SettingsUtil
         return value is not null;
     }
 
-    public static IResolvedSetting ResolveSettingInStack(string key, IEnumerable<IReadableSettingsLayer> layers)
+    /// <param name="registry">Gives the declaration of the setting, if any</param>
+    public static IResolvedSetting ResolveSettingInStack(string key, IEnumerable<IReadableSettingsLayer> layers, ISettingsRegistry? registry = null)
     {
         ValidateKey(key);
         List<ResolvedSettingLayer> trace = [];
@@ -47,7 +48,9 @@ internal static class SettingsUtil
             trace.Add(new ResolvedSettingLayer(layer, SettingLayerInstruction.Redefine));
             resolvedValue = rawValue;
         }
-        return new ResolvedSetting(key, trace.AsReadOnly(), resolvedValue);
+        SettingDeclaration? declaration = null;
+        registry?.TryGetDeclaration(key, out declaration);
+        return new ResolvedSetting(key, trace.AsReadOnly(), resolvedValue, declaration);
     }
     
     /// <summary>

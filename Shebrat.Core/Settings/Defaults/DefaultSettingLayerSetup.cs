@@ -7,26 +7,27 @@ public static class DefaultSettingLayerSetup
     /// <summary>
     /// Creates the default stack without persistence and without defaults
     /// </summary>
-    /// <inheritdoc cref="CreateStack(IReadOnlyList{string}, ISettingsPersistorService?, IDefaultSettingsFactory?, out List{string}, out List{string})"/>
+    /// <inheritdoc cref="CreateStack(IReadOnlyList{string}, ISettingsPersistorService?, IDefaultSettingsFactory?, ISettingsRegistry?, out List{string}, out List{string})"/>
     public static SettingsLayerStack CreateStack(IReadOnlyList<string> args, out List<string> argumentErrors)
     {
-        return CreateStack(args, null, null, out argumentErrors, out _);
+        return CreateStack(args, null, null, null, out argumentErrors, out _);
     }
 
     /// <summary>
     /// Creates the default stack without defaults
     /// </summary>
-    /// <inheritdoc cref="CreateStack(IReadOnlyList{string}, ISettingsPersistorService?, IDefaultSettingsFactory?, out List{string}, out List{string})"/>
+    /// <inheritdoc cref="CreateStack(IReadOnlyList{string}, ISettingsPersistorService?, IDefaultSettingsFactory?, ISettingsRegistry?, out List{string}, out List{string})"/>
     public static SettingsLayerStack CreateStack(IReadOnlyList<string> args, ISettingsPersistorService? persistorService,
         out List<string> argumentErrors, out List<string> persistenceErrors)
     {
-        return CreateStack(args, persistorService, null, out argumentErrors, out persistenceErrors);
+        return CreateStack(args, persistorService, null, null, out argumentErrors, out persistenceErrors);
     }
 
     /// <param name="args">Read into the <see cref="DefaultSettingLayerNames.HostLaunch"/> layer, see <see cref="SettingsCliUtils.ReadValues"/>.
     /// The layer is read-only afterwards.</param>
     /// <param name="persistorService">Gives each layer its persistor, which loads the layer right away. Without it, no layer is persistable.</param>
     /// <param name="defaultSettingsFactory">Sets up the <see cref="DefaultSettingLayerNames.HostDefault"/> layer, which is read-only afterwards</param>
+    /// <param name="registry">For the stack to resolve with, see <see cref="SettingsLayerStack.Registry"/></param>
     /// <param name="argumentErrors">One message per skipped command line option</param>
     /// <param name="persistenceErrors">
     /// One message per layer whose stored settings could not be loaded.
@@ -34,7 +35,7 @@ public static class DefaultSettingLayerSetup
     /// </param>
     /// <returns>The stack, writing to the <see cref="DefaultSettingLayerNames.HostRuntime"/> layer by default</returns>
     public static SettingsLayerStack CreateStack(IReadOnlyList<string> args, ISettingsPersistorService? persistorService,
-        IDefaultSettingsFactory? defaultSettingsFactory, out List<string> argumentErrors, out List<string> persistenceErrors)
+        IDefaultSettingsFactory? defaultSettingsFactory, ISettingsRegistry? registry, out List<string> argumentErrors, out List<string> persistenceErrors)
     {
         List<string> loadErrors = [];
         SettingsLayerStore CreateLayer(string layerName, bool memoryOnly = false)
@@ -94,6 +95,6 @@ public static class DefaultSettingLayerSetup
             hostProfileSettings,
             hostLaunchSettings,
             hostRuntimeSettings
-        ], DefaultSettingLayerNames.HostRuntime);
+        ], DefaultSettingLayerNames.HostRuntime, registry);
     }
 }

@@ -3,11 +3,15 @@ using System.Text.Json.Nodes;
 
 namespace Shebrat.Core.Settings;
 
-public class ResolvedSetting(string key, IReadOnlyList<ResolvedSettingLayer> layers, JsonNode? resolvedValue)
+public class ResolvedSetting(string key, IReadOnlyList<ResolvedSettingLayer> layers, JsonNode? resolvedValue, SettingDeclaration? declaration = null)
     : IResolvedSetting
 {
     public string Key { get; } = key;
     public IReadOnlyList<ResolvedSettingLayer> Layers { get; } = layers;
+    public SettingDeclaration? Declaration { get; } = declaration;
+
+    [MemberNotNullWhen(true, nameof(Declaration))]
+    public bool IsDeclared => Declaration is not null;
 
     public bool TryGetValue<T>([MaybeNullWhen(false)] out T value)
     {
