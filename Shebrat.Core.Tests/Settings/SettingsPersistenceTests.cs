@@ -23,6 +23,7 @@ public class SettingsPersistenceTests
 
     private sealed class FailingSavePersistor : ISettingsPersistor
     {
+        public bool IsReadOnly => false;
         public IReadOnlyDictionary<string, JsonNode?> Load() => new Dictionary<string, JsonNode?>();
         public Task SaveAsync(IReadOnlyDictionary<string, JsonNode?> settings, CancellationToken cancellationToken = default) => Task.FromException(new IOException("Disk full"));
     }
@@ -36,9 +37,16 @@ public class SettingsPersistenceTests
         return _fileSystem.Path.Combine(_fileSystem.Path.GetTempPath(), "settings-tests", fileName);
     }
 
-    private JsonFileSettingsPersistor CreatePersistor(string fileName = "layer.json")
+    private JsonFileSettingsPersistor CreatePersistor(string fileName = "layer.json", bool isReadOnly = false)
     {
-        return new JsonFileSettingsPersistor(_fileSystem, GetPath(fileName));
+        return new JsonFileSettingsPersistor(_fileSystem, GetPath(fileName), isReadOnly);
+    }
+
+    private void SetFileReadOnly(string fileName, bool isReadOnly)
+    {
+        var path = GetPath(fileName);
+        var attributes = _fileSystem.File.GetAttributes(path);
+        _fileSystem.File.SetAttributes(path, isReadOnly ? attributes | FileAttributes.ReadOnly : attributes & ~FileAttributes.ReadOnly);
     }
 
     private void WriteFile(string fileName, string content)
@@ -146,6 +154,53 @@ public class SettingsPersistenceTests
 
         await CreatePersistor().SaveAsync(new Dictionary<string, JsonNode?>(), TestContext.Current.CancellationToken);
 
+        Assert.Equal(storedJson, ReadFile("layer.json"));
+    }
+
+    [Fact]
+    public void Persistor_IsNotReadOnly_ForMissingOrWritableFile()
+    {
+        var persistor = CreatePersistor();
+        Assert.False(persistor.IsReadOnly);
+
+        WriteFile("layer.json", "{}");
+
+        Assert.False(persistor.IsReadOnly);
+    }
+
+    [Fact]
+    public void Persistor_IsReadOnly_FollowsFileSystem()
+    {
+        WriteFile("layer.json", "{}");
+        var persistor = CreatePersistor();
+
+        SetFileReadOnly("layer.json", true);
+        Assert.True(persistor.IsReadOnly);
+
+        SetFileReadOnly("layer.json", false);
+        Assert.False(persistor.IsReadOnly);
+    }
+
+    [Fact]
+    public void Persistor_MadeReadOnly_IsReadOnly_ForMissingOrWritableFile()
+    {
+        var persistor = CreatePersistor(isReadOnly: true);
+        Assert.True(persistor.IsReadOnly);
+
+        WriteFile("layer.json", "{}");
+
+        Assert.True(persistor.IsReadOnly);
+    }
+
+    [Fact]
+    public async Task Persistor_MadeReadOnly_LoadsButDoesNotSave()
+    {
+        const string storedJson = """{ "key": 1 }""";
+        WriteFile("layer.json", storedJson);
+        var persistor = CreatePersistor(isReadOnly: true);
+
+        Assert.Equal(1, persistor.Load()["key"]!.GetValue<int>());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => persistor.SaveAsync(new Dictionary<string, JsonNode?> { ["key"] = 2 }, TestContext.Current.CancellationToken));
         Assert.Equal(storedJson, ReadFile("layer.json"));
     }
 
@@ -344,6 +399,45 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
+    public async Task Layer_WithReadOnlyFile_LoadsButIsNotPersistable()
+    {
+        WriteFile("layer.json", """{ "key": 1 }""");
+        SetFileReadOnly("layer.json", true);
+
+        var layer = new SettingsLayerStore("Layer", CreatePersistor());
+
+        Assert.Equal(1, layer.GetOrDefaultSettingValue("key", 0));
+        Assert.False(layer.IsPersistable);
+        var exception = Assert.Throws<InvalidOperationException>(() => { _ = layer.SaveAsync(TestContext.Current.CancellationToken); });
+        Assert.Contains("read-only", exception.Message);
+        Assert.False(await layer.SaveIfPersistableAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Layer_BecomesPersistable_WhenFileIsMadeWritable()
+    {
+        WriteFile("layer.json", """{ "key": 1 }""");
+        SetFileReadOnly("layer.json", true);
+        var layer = new SettingsLayerStore("Layer", CreatePersistor());
+        layer.SetSettingValue("key", 2);
+
+        SetFileReadOnly("layer.json", false);
+
+        Assert.True(layer.IsPersistable);
+        await layer.SaveAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(2, CreatePersistor().Load()["key"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void Layer_WithPersistorMadeReadOnly_IsNotPersistable()
+    {
+        var layer = new SettingsLayerStore("Layer", CreatePersistor(isReadOnly: true));
+
+        Assert.False(layer.IsPersistable);
+        Assert.Throws<InvalidOperationException>(() => { _ = layer.SaveAsync(TestContext.Current.CancellationToken); });
+    }
+
+    [Fact]
     public async Task SaveIfPersistable_SkipsLayerWithoutPersistor()
     {
         Assert.False(await new SettingsLayerStore("Layer").SaveIfPersistableAsync(TestContext.Current.CancellationToken));
@@ -398,6 +492,28 @@ public class SettingsPersistenceTests
 
         Assert.False(stack.IsPersistable);
         Assert.Throws<InvalidOperationException>(() => { _ = stack.SaveAsync(TestContext.Current.CancellationToken); });
+    }
+
+    [Fact]
+    public async Task Stack_Save_SkipsLayersWithReadOnlyPersistor()
+    {
+        const string storedJson = """{ "key": 1 }""";
+        WriteFile("read-only-file.json", storedJson);
+        SetFileReadOnly("read-only-file.json", true);
+        var readOnlyFile = new SettingsLayerStore("ReadOnlyFile", CreatePersistor("read-only-file.json"));
+        var readOnlyPersistor = new SettingsLayerStore("ReadOnlyPersistor", CreatePersistor("read-only-persistor.json", isReadOnly: true));
+        var persisted = new SettingsLayerStore("Persisted", CreatePersistor("persisted.json"));
+        var stack = new SettingsLayerStack([readOnlyFile, readOnlyPersistor, persisted]);
+        readOnlyFile.SetSettingValue("key", 2);
+        readOnlyPersistor.SetSettingValue("key", 2);
+        persisted.SetSettingValue("key", 2);
+
+        await stack.SaveAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([persisted], stack.GetPersistableLayers());
+        Assert.Equal(storedJson, ReadFile("read-only-file.json"));
+        Assert.False(_fileSystem.File.Exists(GetPath("read-only-persistor.json")));
+        Assert.Equal(2, CreatePersistor("persisted.json").Load()["key"]!.GetValue<int>());
     }
 
     [Fact]

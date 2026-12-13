@@ -12,12 +12,37 @@ public sealed class JsonFileSettingsPersistor : ISettingsPersistor
 {
     public string FilePath { get; }
 
-    public JsonFileSettingsPersistor(IFileSystem fileSystem, string filePath)
+    public bool IsReadOnly
+    {
+        get
+        {
+            if (_isReadOnly)
+                return true;
+            try
+            {
+                return _fileSystem.File.Exists(FilePath) && _fileSystem.File.GetAttributes(FilePath).HasFlag(FileAttributes.ReadOnly);
+            }
+            // The file was removed since it was checked, so it can be written again
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return false;
+            }
+            // A file whose attributes cannot even be read cannot be written either
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
+    }
+
+    /// <param name="isReadOnly">Makes the persistor read-only, whether or not the file is read-only in the file system</param>
+    public JsonFileSettingsPersistor(IFileSystem fileSystem, string filePath, bool isReadOnly = false)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         _fileSystem = fileSystem;
         FilePath = fileSystem.Path.GetFullPath(filePath);
+        _isReadOnly = isReadOnly;
     }
 
     public IReadOnlyDictionary<string, JsonNode?> Load()
@@ -49,6 +74,8 @@ public sealed class JsonFileSettingsPersistor : ISettingsPersistor
     public async Task SaveAsync(IReadOnlyDictionary<string, JsonNode?> settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        if (_isReadOnly)
+            throw new InvalidOperationException($"The settings file '{FilePath}' is read-only");
         // Without settings nothing is written, so layers that are never set leave no empty files behind
         if (settings.Count == 0)
             return;
@@ -93,4 +120,5 @@ public sealed class JsonFileSettingsPersistor : ISettingsPersistor
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly IFileSystem _fileSystem;
+    private readonly bool _isReadOnly;
 }
