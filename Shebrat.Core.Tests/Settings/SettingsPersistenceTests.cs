@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
+using Shebrat.Core.Hosting;
 using Shebrat.Core.Settings;
 using Shebrat.Core.Settings.Defaults;
 using Shebrat.Core.Settings.Persistence;
@@ -39,6 +40,14 @@ public class SettingsPersistenceTests
     }
 
     private const string HostName = "TestHost";
+    private const string HostFolderName = "testhost";
+    private const string EngineName = "TestEngine";
+
+    private static readonly string[] StoredEngineAndHostLayers =
+    [
+        DefaultSettingLayerNames.EngineSystem, DefaultSettingLayerNames.EngineUser, DefaultSettingLayerNames.HostSystem,
+        DefaultSettingLayerNames.HostUser, DefaultSettingLayerNames.EngineProfile, DefaultSettingLayerNames.HostProfile,
+    ];
 
     private readonly MockFileSystem _fileSystem = new();
 
@@ -71,14 +80,14 @@ public class SettingsPersistenceTests
         return _fileSystem.File.ReadAllText(GetPath(fileName));
     }
 
-    private SettingsPersistenceLocatorService CreateLocator(string hostName = HostName)
+    private SettingsPersistenceLocatorService CreateLocator(string hostName = HostName, string? engineName = EngineName)
     {
-        return new SettingsPersistenceLocatorService(_fileSystem, new HostingEnvironment { ApplicationName = hostName });
+        return new SettingsPersistenceLocatorService(_fileSystem, new HostingEnvironment { ApplicationName = hostName }, engineName);
     }
 
     private static string ExpectedPath(Environment.SpecialFolder folder, params string[] parts)
     {
-        return Path.Combine([Environment.GetFolderPath(folder), "shebrat", .. parts, "settings.json"]);
+        return Path.Combine([Environment.GetFolderPath(folder), "testengine", .. parts, "settings.json"]);
     }
 
     private ServiceProvider BuildServices()
@@ -87,7 +96,7 @@ public class SettingsPersistenceTests
             .AddLogging()
             .AddSingleton<IFileSystem>(_fileSystem)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
-            .AddShebratSettingsSetup([])
+            .AddShebratSettingsSetup([], new ShebratHostSettings(EngineName: EngineName))
             .BuildServiceProvider();
     }
 
@@ -588,9 +597,12 @@ public class SettingsPersistenceTests
     }
 
     [Theory]
-    [InlineData(DefaultSettingLayerNames.SystemProfile, Environment.SpecialFolder.ApplicationData, new string[0])]
-    [InlineData(DefaultSettingLayerNames.HostUser, Environment.SpecialFolder.ApplicationData, new[] { "hosts", HostName })]
-    [InlineData(DefaultSettingLayerNames.HostGlobal, Environment.SpecialFolder.CommonApplicationData, new[] { "hosts", HostName })]
+    [InlineData(DefaultSettingLayerNames.EngineSystem, Environment.SpecialFolder.CommonApplicationData, new string[0])]
+    [InlineData(DefaultSettingLayerNames.EngineUser, Environment.SpecialFolder.ApplicationData, new string[0])]
+    [InlineData(DefaultSettingLayerNames.HostSystem, Environment.SpecialFolder.CommonApplicationData, new[] { "hosts", HostFolderName })]
+    [InlineData(DefaultSettingLayerNames.HostUser, Environment.SpecialFolder.ApplicationData, new[] { "hosts", HostFolderName })]
+    [InlineData(DefaultSettingLayerNames.EngineProfile, Environment.SpecialFolder.ApplicationData, new[] { "profiles", "default" })]
+    [InlineData(DefaultSettingLayerNames.HostProfile, Environment.SpecialFolder.ApplicationData, new[] { "profiles", "default", "hosts", HostFolderName })]
     public void Locator_MapsStoredLayers(string layerName, Environment.SpecialFolder folder, string[] parts)
     {
         Assert.True(CreateLocator().TryGetLayerFilePath(layerName, out var filePath));
@@ -614,14 +626,52 @@ public class SettingsPersistenceTests
     [InlineData("")]
     [InlineData(" ")]
     [InlineData("bad/name")]
-    public void Locator_WithUnusableHostName_MapsOnlySystemProfile(string hostName)
+    public void Locator_WithUnusableHostName_MapsOnlyEngineLayers(string hostName)
     {
         var locator = CreateLocator(hostName);
 
-        Assert.True(locator.TryGetLayerFilePath(DefaultSettingLayerNames.SystemProfile, out _));
+        Assert.True(locator.TryGetLayerFilePath(DefaultSettingLayerNames.EngineSystem, out _));
+        Assert.True(locator.TryGetLayerFilePath(DefaultSettingLayerNames.EngineUser, out _));
+        Assert.True(locator.TryGetLayerFilePath(DefaultSettingLayerNames.EngineProfile, out _));
+        Assert.False(locator.TryGetLayerFilePath(DefaultSettingLayerNames.HostSystem, out _));
         Assert.False(locator.TryGetLayerFilePath(DefaultSettingLayerNames.HostUser, out _));
-        Assert.False(locator.TryGetLayerFilePath(DefaultSettingLayerNames.HostGlobal, out _));
+        Assert.False(locator.TryGetLayerFilePath(DefaultSettingLayerNames.HostProfile, out _));
     }
+
+    [Fact]
+    public void Locator_MapsHostPackageNextToExecutable()
+    {
+        Assert.True(CreateLocator().TryGetLayerFilePath(DefaultSettingLayerNames.HostPackage, out var filePath));
+
+        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "settings.json"), filePath);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("bad/name")]
+    [InlineData("..")]
+    public void Locator_WithoutUsableEngineName_MapsOnlyHostPackage(string? engineName)
+    {
+        var locator = CreateLocator(engineName: engineName);
+
+        Assert.True(locator.TryGetLayerFilePath(DefaultSettingLayerNames.HostPackage, out _));
+        foreach (var layerName in StoredEngineAndHostLayers)
+            Assert.False(locator.TryGetLayerFilePath(layerName, out _), layerName);
+    }
+
+    [Fact]
+    public void Locator_UsesLowercaseEngineAndHostNames()
+    {
+        var locator = CreateLocator("Sample.Host", "Sample-Engine");
+
+        Assert.True(locator.TryGetLayerFilePath(DefaultSettingLayerNames.HostProfile, out var filePath));
+
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "sample-engine", "profiles", "default", "hosts", "sample.host", "settings.json"), filePath);
+    }
+
 
     [Fact]
     public void PersistorService_CreatesFilePersistorForMappedLayer()
@@ -630,7 +680,7 @@ public class SettingsPersistenceTests
 
         Assert.True(service.TryCreatePersistor(DefaultSettingLayerNames.HostUser, out var persistor));
 
-        Assert.Equal(ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostName), Assert.IsType<JsonFileSettingsPersistor>(persistor).FilePath);
+        Assert.Equal(ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostFolderName), Assert.IsType<JsonFileSettingsPersistor>(persistor).FilePath);
     }
 
     [Fact]
@@ -648,7 +698,8 @@ public class SettingsPersistenceTests
         var stack = DefaultSettingLayerSetup.CreateStack([], new SettingsPersistorService(_fileSystem, CreateLocator()), out _, out var persistenceErrors);
 
         Assert.Empty(persistenceErrors);
-        Assert.Equal([DefaultSettingLayerNames.HostGlobal, DefaultSettingLayerNames.HostUser],
+        Assert.Equal([DefaultSettingLayerNames.EngineSystem, DefaultSettingLayerNames.EngineUser, DefaultSettingLayerNames.HostSystem,
+                DefaultSettingLayerNames.HostUser, DefaultSettingLayerNames.EngineProfile, DefaultSettingLayerNames.HostProfile],
             stack.GetPersistableLayers().Select(layer => layer.LayerName));
     }
 
@@ -662,7 +713,7 @@ public class SettingsPersistenceTests
     [Fact]
     public async Task DefaultSetup_LoadsAndSavesStoredLayers()
     {
-        var hostUserPath = ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostName);
+        var hostUserPath = ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostFolderName);
         _fileSystem.AddFile(hostUserPath, new MockFileData("""{ "theme": "dark" }"""));
         var persistorService = new SettingsPersistorService(_fileSystem, CreateLocator());
 
@@ -680,7 +731,7 @@ public class SettingsPersistenceTests
     [Fact]
     public async Task DefaultSetup_MalformedFile_LeavesLayerEmptyAndUnpersisted()
     {
-        var hostUserPath = ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostName);
+        var hostUserPath = ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostFolderName);
         _fileSystem.AddFile(hostUserPath, new MockFileData("not json"));
 
         var stack = DefaultSettingLayerSetup.CreateStack([], new SettingsPersistorService(_fileSystem, CreateLocator()), out _, out var persistenceErrors);
@@ -701,7 +752,7 @@ public class SettingsPersistenceTests
             .AddLogging()
             .AddSingleton<IFileSystem>(_fileSystem)
             .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
-            .AddShebratSettingsSetup([])
+            .AddShebratSettingsSetup([], new ShebratHostSettings(EngineName: EngineName))
             .BuildServiceProvider();
 
         var settings = services.GetRequiredService<IShebratSettingsService>();
@@ -720,16 +771,54 @@ public class SettingsPersistenceTests
             settings.SetSettingValue("runtimeOnly", 1);
 
             Assert.True(settings.IsPersistable);
-            Assert.Equal([DefaultSettingLayerNames.HostGlobal, DefaultSettingLayerNames.HostUser],
+            Assert.Equal([DefaultSettingLayerNames.EngineSystem, DefaultSettingLayerNames.EngineUser, DefaultSettingLayerNames.HostSystem,
+                DefaultSettingLayerNames.HostUser, DefaultSettingLayerNames.EngineProfile, DefaultSettingLayerNames.HostProfile],
                 settings.GetPersistableLayers().Select(layer => layer.LayerName));
             await settings.SaveAsync(TestContext.Current.CancellationToken);
         }
 
-        Assert.True(_fileSystem.File.Exists(ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostName)));
+        Assert.True(_fileSystem.File.Exists(ExpectedPath(Environment.SpecialFolder.ApplicationData, "hosts", HostFolderName)));
         using var reloadedServices = BuildServices();
         var reloaded = reloadedServices.GetRequiredService<IShebratSettingsService>();
         Assert.Equal(1, reloaded.GetOrDefaultSettingValue("key", 0));
         Assert.False(reloaded.TryGetSettingValueRaw("runtimeOnly", out _));
+    }
+
+    [Fact]
+    public async Task DefaultSetup_LoadsHostPackageReadOnly()
+    {
+        var packagePath = Path.Combine(AppContext.BaseDirectory, "settings.json");
+        const string packagedJson = """{ "packaged": 1 }""";
+        _fileSystem.AddFile(packagePath, new MockFileData(packagedJson));
+
+        var stack = DefaultSettingLayerSetup.CreateStack([], new SettingsPersistorService(_fileSystem, CreateLocator()), out _, out var persistenceErrors);
+        stack.SetSettingValueOnLayer(DefaultSettingLayerNames.HostUser, "user", 1);
+        await stack.SaveAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(persistenceErrors);
+        Assert.Equal(1, stack.GetOrDefaultSettingValue("packaged", 0));
+        Assert.True(stack.TryGetWritableLayer(DefaultSettingLayerNames.HostPackage, out var hostPackage));
+        Assert.True(hostPackage.IsReadOnly);
+        Assert.False(((IPersistableSettingsLayer)hostPackage).IsPersistable);
+        Assert.Throws<InvalidOperationException>(() => hostPackage.SetSettingValue("packaged", 2));
+        Assert.Equal(packagedJson, _fileSystem.File.ReadAllText(packagePath));
+    }
+
+    [Fact]
+    public void Service_WithoutEngineName_LoadsHostPackageButPersistsNothing()
+    {
+        _fileSystem.AddFile(Path.Combine(AppContext.BaseDirectory, "settings.json"), new MockFileData("""{ "packaged": 1 }"""));
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IFileSystem>(_fileSystem)
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ApplicationName = HostName })
+            .AddShebratSettingsSetup([])
+            .BuildServiceProvider();
+
+        var settings = services.GetRequiredService<IShebratSettingsService>();
+
+        Assert.Equal(1, settings.GetOrDefaultSettingValue("packaged", 0));
+        Assert.False(settings.IsPersistable);
     }
 
     [Fact]

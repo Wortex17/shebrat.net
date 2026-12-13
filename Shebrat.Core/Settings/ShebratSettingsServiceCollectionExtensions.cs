@@ -2,22 +2,27 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Shebrat.Core.Hosting;
 using Shebrat.Core.Settings.Persistence;
 
 namespace Shebrat.Core.Settings;
 
 public static class ShebratSettingsServiceCollectionExtensions
 {
-    public static IHostApplicationBuilder AddShebratSettingsSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args)
+    /// <param name="settings">Names the Engine, see <see cref="ShebratHostSettings.EngineName"/></param>
+    public static IHostApplicationBuilder AddShebratSettingsSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args, ShebratHostSettings? settings = null)
     {
-        builder.Services.AddShebratSettingsSetup(args);
+        builder.Services.AddShebratSettingsSetup(args, settings);
         return builder;
     }
     
-    public static IServiceCollection AddShebratSettingsSetup(this IServiceCollection services, IReadOnlyList<string> args)
+    /// <inheritdoc cref="AddShebratSettingsSetup(IHostApplicationBuilder, IReadOnlyList{string}, ShebratHostSettings?)"/>
+    public static IServiceCollection AddShebratSettingsSetup(this IServiceCollection services, IReadOnlyList<string> args, ShebratHostSettings? settings = null)
     {
+        var engineName = (settings ?? ShebratHostSettings.Default).EngineName;
         services.TryAddSingleton<IFileSystem>(_ => new FileSystem());
-        services.TryAddSingleton<ISettingsPersistenceLocatorService, SettingsPersistenceLocatorService>();
+        services.TryAddSingleton<ISettingsPersistenceLocatorService>(serviceProvider => new SettingsPersistenceLocatorService(
+            serviceProvider.GetRequiredService<IFileSystem>(), serviceProvider.GetRequiredService<IHostEnvironment>(), engineName));
         services.TryAddSingleton<ISettingsPersistorService, SettingsPersistorService>();
         services.TryAddScoped<IShebratSettingsSetupService>(serviceProvider => ActivatorUtilities.CreateInstance<ShebratSettingsDefaultSetupService>(serviceProvider, [args]));
         services.TryAddSingleton<IShebratSettingsService, ShebratSettingsService>();

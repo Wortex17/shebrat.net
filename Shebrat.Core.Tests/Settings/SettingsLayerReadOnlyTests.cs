@@ -185,7 +185,8 @@ public class SettingsLayerReadOnlyTests
     {
         var stack = DefaultSettingLayerSetup.CreateStack([], out _);
 
-        Assert.Equal([DefaultSettingLayerNames.HostLaunch], stack.WritableLayers.Where(layer => layer.IsReadOnly).Select(layer => layer.LayerName));
+        Assert.Equal([DefaultSettingLayerNames.HostPackage, DefaultSettingLayerNames.HostLaunch],
+            stack.WritableLayers.Where(layer => layer.IsReadOnly).Select(layer => layer.LayerName));
         stack.SetSettingValue("a", 1);
         Assert.Equal(1, stack.GetOrDefaultSettingValue("a", 0));
     }

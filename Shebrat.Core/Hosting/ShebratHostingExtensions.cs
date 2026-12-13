@@ -89,9 +89,9 @@ public static class ShebratHostingExtensions
         return builder;
     }
     
-    public static IHostApplicationBuilder AddShebratCommonSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args, out IShebratHostModuleSet moduleSet)
+    public static IHostApplicationBuilder AddShebratCommonSetup(this IHostApplicationBuilder builder, IReadOnlyList<string> args, ShebratHostSettings? settings, out IShebratHostModuleSet moduleSet)
     {
-        builder.AddShebratSettingsSetup(args);
+        builder.AddShebratSettingsSetup(args, settings);
         builder.AddShebratSessionSetup();
         builder.AddShebratHostModuleSetup(out moduleSet);
         builder.Services.TryAddSingleton<IFileSystem>(_ => new FileSystem());

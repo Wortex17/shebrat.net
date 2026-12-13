@@ -5,8 +5,9 @@ using Shebrat.Core.Logging;
 using Shebrat.Core.Settings;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.AddShebratLogging(args)
-    .AddShebratSettingsSetup(args)
+var hostSettings = new ShebratHostSettings(EngineName: "shebrat-sample");
+builder.AddShebratLogging(args, hostSettings)
+    .AddShebratSettingsSetup(args, hostSettings)
     .AddShebratSessionSetup()
     .AddShebratHostModuleSetup(out _)
     .AddShebratHostModule<HelloWorldModule>();

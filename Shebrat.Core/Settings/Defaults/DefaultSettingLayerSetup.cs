@@ -51,9 +51,15 @@ public static class DefaultSettingLayerSetup
         }
 
         var hostDefaultSettings = CreateLayer(DefaultSettingLayerNames.HostDefault, true);
-        var systemProfileSettings = CreateLayer(DefaultSettingLayerNames.SystemProfile, true);
-        var hostGlobalSettings = CreateLayer(DefaultSettingLayerNames.HostGlobal);
+        var hostPackageSettings = CreateLayer(DefaultSettingLayerNames.HostPackage, true);
+        // The package is part of the installation, so it is only read
+        hostPackageSettings.IsReadOnly = true;
+        var engineSystemSettings = CreateLayer(DefaultSettingLayerNames.EngineSystem);
+        var engineUserSettings = CreateLayer(DefaultSettingLayerNames.EngineUser);
+        var hostSystemSettings = CreateLayer(DefaultSettingLayerNames.HostSystem);
         var hostUserSettings = CreateLayer(DefaultSettingLayerNames.HostUser);
+        var engineProfileSettings = CreateLayer(DefaultSettingLayerNames.EngineProfile);
+        var hostProfileSettings = CreateLayer(DefaultSettingLayerNames.HostProfile);
         var hostLaunchSettings = CreateLayer(DefaultSettingLayerNames.HostLaunch, true);
         var hostRuntimeSettings = CreateLayer(DefaultSettingLayerNames.HostRuntime, true);
         persistenceErrors = loadErrors;
@@ -65,9 +71,13 @@ public static class DefaultSettingLayerSetup
 
         return new SettingsLayerStack([
             hostDefaultSettings,
-            systemProfileSettings,
-            hostGlobalSettings,
+            hostPackageSettings,
+            engineSystemSettings,
+            engineUserSettings,
+            hostSystemSettings,
             hostUserSettings,
+            engineProfileSettings,
+            hostProfileSettings,
             hostLaunchSettings,
             hostRuntimeSettings
         ], DefaultSettingLayerNames.HostRuntime);

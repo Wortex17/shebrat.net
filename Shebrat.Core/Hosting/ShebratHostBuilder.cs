@@ -75,7 +75,7 @@ public class ShebratHostBuilder : IHostApplicationBuilder
     {
         Settings = settings;
         _inner = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { Args = args });
-        this.AddShebratCommonSetup(args, out _modules);
+        this.AddShebratCommonSetup(args, Settings, out _modules);
         this.AddShebratLogging(args, Settings);
     }
 

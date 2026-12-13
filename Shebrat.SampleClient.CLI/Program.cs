@@ -11,7 +11,8 @@ const string hostName = "Shebrat.SampleClient.CLI";
 const string hostProgramName = $"{hostName}.Program";
 
 var buildSettings = new ShebratHostSettings(
-    new Dictionary<string, string?> { ["LogLevel:Default"] = nameof(LogLevel.Debug) });
+    new Dictionary<string, string?> { ["LogLevel:Default"] = nameof(LogLevel.Debug) },
+    EngineName: "shebrat-sample");
 using var host = ShebratLaunchpad.CreateCommonBuilder(args, buildSettings)
     .AddHostModule<HelloWorldModule>()
     .Build();
