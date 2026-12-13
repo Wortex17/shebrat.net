@@ -267,6 +267,54 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
+    public void Layer_MemoryOnly_LoadsStoredSettingsButIsNotPersistable()
+    {
+        WriteFile("layer.json", """{ "key": 1 }""");
+
+        var layer = new SettingsLayerStore("Layer", CreatePersistor()) { IsMemoryOnly = true };
+
+        Assert.Equal(1, layer.GetOrDefaultSettingValue("key", 0));
+        Assert.False(layer.IsPersistable);
+        var exception = Assert.Throws<InvalidOperationException>(() => { _ = layer.SaveAsync(TestContext.Current.CancellationToken); });
+        Assert.Contains("memory-only", exception.Message);
+    }
+
+    [Fact]
+    public async Task Layer_MemoryOnly_KeepsChangesInMemoryOnly()
+    {
+        const string storedJson = """{ "key": 1 }""";
+        WriteFile("layer.json", storedJson);
+        var layer = new SettingsLayerStore("Layer", CreatePersistor()) { IsMemoryOnly = true };
+
+        layer.SetSettingValue("key", 2);
+
+        Assert.Equal(2, layer.GetOrDefaultSettingValue("key", 0));
+        Assert.False(await layer.SaveIfPersistableAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(storedJson, ReadFile("layer.json"));
+    }
+
+    [Fact]
+    public async Task Layer_MemoryOnly_CanBeTurnedOff()
+    {
+        var layer = new SettingsLayerStore("Layer", CreatePersistor()) { IsMemoryOnly = true };
+        layer.SetSettingValue("key", 1);
+
+        layer.IsMemoryOnly = false;
+
+        Assert.True(layer.IsPersistable);
+        await layer.SaveAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, CreatePersistor().Load()["key"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void Layer_WithoutPersistor_IsNotPersistable_WhenNotMemoryOnly()
+    {
+        var layer = new SettingsLayerStore("Layer") { IsMemoryOnly = false };
+
+        Assert.False(layer.IsPersistable);
+    }
+
+    [Fact]
     public async Task SaveIfPersistable_SkipsLayerWithoutPersistor()
     {
         Assert.False(await new SettingsLayerStore("Layer").SaveIfPersistableAsync(TestContext.Current.CancellationToken));
@@ -294,6 +342,33 @@ public class SettingsPersistenceTests
 
         Assert.Equal([persisted], stack.GetPersistableLayers());
         Assert.True(stack.IsPersistable);
+    }
+
+    [Fact]
+    public async Task Stack_Save_SkipsLayersMadeMemoryOnlyAfterCreation()
+    {
+        var memoryOnly = new SettingsLayerStore("MemoryOnly", CreatePersistor("memory-only.json"));
+        var persisted = new SettingsLayerStore("Persisted", CreatePersistor("persisted.json"));
+        var stack = new SettingsLayerStack([memoryOnly, persisted]);
+        memoryOnly.SetSettingValue("key", 1);
+        persisted.SetSettingValue("key", 2);
+
+        memoryOnly.IsMemoryOnly = true;
+        await stack.SaveAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([persisted], stack.GetPersistableLayers());
+        Assert.False(_fileSystem.File.Exists(GetPath("memory-only.json")));
+        Assert.Equal(2, CreatePersistor("persisted.json").Load()["key"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void Stack_WithOnlyMemoryOnlyLayers_IsNotPersistable()
+    {
+        var layer = new SettingsLayerStore("MemoryOnly", CreatePersistor()) { IsMemoryOnly = true };
+        var stack = new SettingsLayerStack([layer]);
+
+        Assert.False(stack.IsPersistable);
+        Assert.Throws<InvalidOperationException>(() => { _ = stack.SaveAsync(TestContext.Current.CancellationToken); });
     }
 
     [Fact]
@@ -408,7 +483,7 @@ public class SettingsPersistenceTests
         var stack = DefaultSettingLayerSetup.CreateStack([], new SettingsPersistorService(_fileSystem, CreateLocator()), out _, out var persistenceErrors);
 
         Assert.Empty(persistenceErrors);
-        Assert.Equal([DefaultSettingLayerNames.SystemProfile, DefaultSettingLayerNames.HostGlobal, DefaultSettingLayerNames.HostUser],
+        Assert.Equal([DefaultSettingLayerNames.HostGlobal, DefaultSettingLayerNames.HostUser],
             stack.GetPersistableLayers().Select(layer => layer.LayerName));
     }
 

@@ -25,27 +25,33 @@ public static class DefaultSettingLayerSetup
         out List<string> argumentErrors, out List<string> persistenceErrors)
     {
         List<string> loadErrors = [];
-        SettingsLayerStore CreateLayer(string layerName)
+        SettingsLayerStore CreateLayer(string layerName, bool memoryOnly = false)
         {
             if (persistorService is null || !persistorService.TryCreatePersistor(layerName, out var persistor))
                 return new SettingsLayerStore(layerName);
             try
             {
-                return new SettingsLayerStore(layerName, persistor);
+                return new SettingsLayerStore(layerName, persistor)
+                {
+                    IsMemoryOnly = memoryOnly
+                };
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 loadErrors.Add($"{layerName}: {exception.Message}");
-                return new SettingsLayerStore(layerName);
+                return new SettingsLayerStore(layerName)
+                {
+                    IsMemoryOnly = memoryOnly
+                };
             }
         }
 
-        var hostDefaultSettings = CreateLayer(DefaultSettingLayerNames.HostDefault);
-        var systemProfileSettings = CreateLayer(DefaultSettingLayerNames.SystemProfile);
+        var hostDefaultSettings = CreateLayer(DefaultSettingLayerNames.HostDefault, true);
+        var systemProfileSettings = CreateLayer(DefaultSettingLayerNames.SystemProfile, true);
         var hostGlobalSettings = CreateLayer(DefaultSettingLayerNames.HostGlobal);
         var hostUserSettings = CreateLayer(DefaultSettingLayerNames.HostUser);
-        var hostLaunchSettings = CreateLayer(DefaultSettingLayerNames.HostLaunch);
-        var hostRuntimeSettings = CreateLayer(DefaultSettingLayerNames.HostRuntime);
+        var hostLaunchSettings = CreateLayer(DefaultSettingLayerNames.HostLaunch, true);
+        var hostRuntimeSettings = CreateLayer(DefaultSettingLayerNames.HostRuntime, true);
         persistenceErrors = loadErrors;
 
         foreach (var (key, rawValue) in SettingsCliUtils.ReadValues(args, out argumentErrors))

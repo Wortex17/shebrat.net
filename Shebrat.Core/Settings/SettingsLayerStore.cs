@@ -9,7 +9,13 @@ namespace Shebrat.Core.Settings;
 public class SettingsLayerStore : IPersistableSettingsLayer
 {
     public string LayerName { get; }
-    public bool IsPersistable => _persistor is not null;
+    public bool IsPersistable => _persistor is not null && !IsMemoryOnly;
+
+    /// <summary>
+    /// Whether the layer keeps its settings in memory only, so it is not persistable even with a persistor.
+    /// The stored settings are still loaded on creation.
+    /// </summary>
+    public bool IsMemoryOnly { get; set; }
 
     /// <param name="persistor">Stores the layer. The settings it has stored are loaded right away. Without one, the layer is not persistable.</param>
     /// <exception cref="IOException">The stored settings cannot be read</exception>
@@ -73,6 +79,8 @@ public class SettingsLayerStore : IPersistableSettingsLayer
     {
         if (_persistor is null)
             throw new InvalidOperationException($"The settings layer '{LayerName}' is not persistable");
+        if (IsMemoryOnly)
+            throw new InvalidOperationException($"The settings layer '{LayerName}' is memory-only");
         return SaveAsync(_persistor, cancellationToken);
     }
 
