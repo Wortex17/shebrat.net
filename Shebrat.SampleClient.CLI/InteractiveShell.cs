@@ -27,7 +27,7 @@ public class InteractiveShell
         AddAction(new ShellAction(["quit", "exit", "q"], "", "Quits the program", (_, _) => Task.FromResult(false)));
         AddAction(new ShellAction(["help", "?"], "", "Lists the actions", Sync(_ => WriteHelp())));
         AddAction(new ShellAction(["version"], "", "Shows version information", Sync(_ => WriteVersion())));
-        AddAction(new ShellAction(["settings.list"], "[-d]", "Lists all settings with their values; -d also lists the layers that define them", Sync(ListSettings)));
+        AddAction(new ShellAction(["settings.list"], "[-d]", "Lists the layers and how they are stored, then all settings with their values; -d also lists the layers that define them", Sync(ListSettings)));
         AddAction(new ShellAction(["settings.get"], "<key>", "Shows the value of a setting", Sync(GetSetting)));
         AddAction(new ShellAction(["settings.resolve"], "<key>", "Shows the value of a setting and the layers that define it", Sync(ResolveSetting)));
         var defaultLayerName = settings.GetSettingsLayerStack().DefaultWritableLayer?.LayerName ?? "the default layer";
@@ -149,6 +149,8 @@ public class InteractiveShell
                 return;
         }
 
+        WriteLayers();
+        Console.WriteLine();
         List<string> keys = [];
         _settings.FindReadableSettingsKeys(keys);
         if (keys.Count == 0)
@@ -177,6 +179,29 @@ public class InteractiveShell
             var layerNames = keyLayers.TryGetValue(key, out var layers) ? string.Join(" < ", layers.Select(layer => layer.LayerName)) : "(removed since)";
             Console.WriteLine($"  {key.PadRight(keyWidth)}  {values[key].PadRight(valueWidth)}  {layerNames}");
         }
+    }
+
+    private void WriteLayers()
+    {
+        string[] headers = ["Layer", "Writable", "Memory-only", "Persistable", "Read-only storage", "Storage"];
+        var rows = SettingsLayerInspection.Inspect(_settings.GetSettingsLayerStack().ReadableLayers).Select(layer => new[]
+        {
+            layer.LayerName,
+            YesNo(layer.IsWritable),
+            YesNo(layer.IsMemoryOnly),
+            YesNo(layer.IsPersistable),
+            layer.PersistorLocation is null ? "-" : YesNo(layer.IsPersistorReadOnly),
+            layer.PersistorLocation ?? "-",
+        }).ToList();
+        var widths = headers.Select((header, column) => rows.Select(row => row[column].Length).Append(header.Length).Max()).ToArray();
+        Console.WriteLine("  Layers, lowest priority first:");
+        foreach (var row in rows.Prepend(headers))
+            Console.WriteLine($"    {string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd()}");
+    }
+
+    private static string YesNo(bool value)
+    {
+        return value ? "yes" : "no";
     }
 
     private void GetSetting(string arguments)

@@ -11,7 +11,8 @@ public static class SettingsPage
     public const string Path = "/settings";
 
     /// <summary>
-    /// Lists all settings with their values and the layers that define them, like the CLI sample's <c>settings.list -d</c>,
+    /// Lists the layers and how they are stored, then all settings with their values and the layers that define them,
+    /// like the CLI sample's <c>settings.list -d</c>,
     /// and offers a form to set one, like <c>settings.set</c>, which posts to <see cref="Post"/>
     /// </summary>
     /// <param name="message">The result of the last form submission</param>
@@ -29,8 +30,8 @@ public static class SettingsPage
         if (!string.IsNullOrEmpty(message))
             body.AppendLine($"<p><strong>{Encode(message)}</strong></p>");
         AppendSetForm(body, stack);
+        AppendLayers(body, stack);
         body.AppendLine("<h2>All settings</h2>");
-        body.AppendLine($"<p>Layers, lowest priority first: {Encode(string.Join(", ", stack.ReadableLayers.Select(layer => layer.LayerName)))}</p>");
         if (keys.Count == 0)
         {
             body.AppendLine("<p>No settings are set</p>");
@@ -102,6 +103,28 @@ public static class SettingsPage
         if (!ReferenceEquals(stack.Resolve(key).Layers[^1].Layer, targetLayer))
             result += " Note: a higher layer defines this key as well and hides this value.";
         return result;
+    }
+
+    private static void AppendLayers(StringBuilder body, SettingsLayerStack stack)
+    {
+        body.AppendLine("<h2>Layers</h2>");
+        body.AppendLine("<p>Lowest priority first</p>");
+        body.AppendLine("<table>");
+        body.AppendLine("<thead><tr><th>Layer</th><th>Writable</th><th>Memory-only</th><th>Persistable</th><th>Read-only storage</th><th>Storage</th></tr></thead>");
+        body.AppendLine("<tbody>");
+        foreach (var layer in SettingsLayerInspection.Inspect(stack.ReadableLayers))
+        {
+            var readOnlyStorage = layer.PersistorLocation is null ? "-" : YesNo(layer.IsPersistorReadOnly);
+            var storage = layer.PersistorLocation is null ? "-" : $"<code>{Encode(layer.PersistorLocation)}</code>";
+            body.AppendLine($"<tr><td>{Encode(layer.LayerName)}</td><td>{YesNo(layer.IsWritable)}</td><td>{YesNo(layer.IsMemoryOnly)}</td><td>{YesNo(layer.IsPersistable)}</td><td>{readOnlyStorage}</td><td>{storage}</td></tr>");
+        }
+        body.AppendLine("</tbody>");
+        body.AppendLine("</table>");
+    }
+
+    private static string YesNo(bool value)
+    {
+        return value ? "yes" : "no";
     }
 
     /// <summary>

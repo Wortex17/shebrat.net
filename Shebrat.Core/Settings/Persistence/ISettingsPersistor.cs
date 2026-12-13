@@ -14,6 +14,11 @@ public interface ISettingsPersistor
     bool IsReadOnly { get; }
 
     /// <summary>
+    /// Where the settings are stored, for people to read, eg. a file path
+    /// </summary>
+    string Location { get; }
+
+    /// <summary>
     /// Loads the stored settings. Nothing stored yet loads as no settings.
     /// </summary>
     /// <returns>Valid keys only, with values not shared with anything else</returns>

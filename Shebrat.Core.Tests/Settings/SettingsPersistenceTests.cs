@@ -24,6 +24,7 @@ public class SettingsPersistenceTests
     private sealed class FailingSavePersistor : ISettingsPersistor
     {
         public bool IsReadOnly => false;
+        public string Location => "nowhere";
         public IReadOnlyDictionary<string, JsonNode?> Load() => new Dictionary<string, JsonNode?>();
         public Task SaveAsync(IReadOnlyDictionary<string, JsonNode?> settings, CancellationToken cancellationToken = default) => Task.FromException(new IOException("Disk full"));
     }

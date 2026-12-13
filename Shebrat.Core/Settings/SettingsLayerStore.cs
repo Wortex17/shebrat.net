@@ -14,11 +14,10 @@ public class SettingsLayerStore : IPersistableSettingsLayer
     /// </summary>
     public bool IsPersistable => _persistor is not null && !IsMemoryOnly && !_persistor.IsReadOnly;
 
-    /// <summary>
-    /// Whether the layer keeps its settings in memory only, so it is not persistable even with a persistor.
-    /// The stored settings are still loaded on creation.
-    /// </summary>
+    /// <inheritdoc />
     public bool IsMemoryOnly { get; set; }
+
+    public ISettingsPersistor? Persistor => _persistor;
 
     /// <param name="persistor">Stores the layer. The settings it has stored are loaded right away. Without one, the layer is not persistable.</param>
     /// <exception cref="IOException">The stored settings cannot be read</exception>

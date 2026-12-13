@@ -12,6 +12,8 @@ public sealed class JsonFileSettingsPersistor : ISettingsPersistor
 {
     public string FilePath { get; }
 
+    public string Location => FilePath;
+
     public bool IsReadOnly
     {
         get
