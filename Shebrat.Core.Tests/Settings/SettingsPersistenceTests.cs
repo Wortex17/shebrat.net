@@ -131,6 +131,35 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
+    public async Task Persistor_SaveEmpty_CreatesNoFileOrDirectory()
+    {
+        await CreatePersistor().SaveAsync(new Dictionary<string, JsonNode?>(), TestContext.Current.CancellationToken);
+
+        Assert.False(_fileSystem.Directory.Exists(_fileSystem.Path.GetDirectoryName(GetPath("layer.json"))));
+    }
+
+    [Fact]
+    public async Task Persistor_SaveEmpty_KeepsStoredFile()
+    {
+        const string storedJson = """{ "key": 1 }""";
+        WriteFile("layer.json", storedJson);
+
+        await CreatePersistor().SaveAsync(new Dictionary<string, JsonNode?>(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(storedJson, ReadFile("layer.json"));
+    }
+
+    [Fact]
+    public async Task Layer_SaveWithoutSettings_CreatesNoFile()
+    {
+        var layer = new SettingsLayerStore("Layer", CreatePersistor());
+
+        await layer.SaveAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(_fileSystem.File.Exists(GetPath("layer.json")));
+    }
+
+    [Fact]
     public async Task Persistor_Save_LeavesNoTemporaryFiles()
     {
         var persistor = CreatePersistor();

@@ -17,7 +17,8 @@ public interface ISettingsPersistor
     IReadOnlyDictionary<string, JsonNode?> Load();
 
     /// <summary>
-    /// Stores <paramref name="settings"/>, replacing everything stored before
+    /// Stores <paramref name="settings"/>, replacing everything stored before.
+    /// Empty settings are not stored, and what was stored before is kept.
     /// </summary>
     /// <exception cref="IOException">The settings cannot be written</exception>
     /// <exception cref="UnauthorizedAccessException">The settings may not be written</exception>

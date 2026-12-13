@@ -24,14 +24,15 @@ public class InteractiveShell
         _hostAssembly = hostAssembly;
         _settings = settings;
         _actions = new Dictionary<string, ShellAction>(StringComparer.OrdinalIgnoreCase);
-        AddAction(new ShellAction(["quit", "exit", "q"], "", "Quits the program", _ => false));
-        AddAction(new ShellAction(["help", "?"], "", "Lists the actions", _ => { WriteHelp(); return true; }));
-        AddAction(new ShellAction(["version"], "", "Shows version information", _ => { WriteVersion(); return true; }));
-        AddAction(new ShellAction(["settings.list"], "[-d]", "Lists all settings with their values; -d also lists the layers that define them", arguments => { ListSettings(arguments); return true; }));
-        AddAction(new ShellAction(["settings.get"], "<key>", "Shows the value of a setting", arguments => { GetSetting(arguments); return true; }));
-        AddAction(new ShellAction(["settings.resolve"], "<key>", "Shows the value of a setting and the layers that define it", arguments => { ResolveSetting(arguments); return true; }));
+        AddAction(new ShellAction(["quit", "exit", "q"], "", "Quits the program", (_, _) => Task.FromResult(false)));
+        AddAction(new ShellAction(["help", "?"], "", "Lists the actions", Sync(_ => WriteHelp())));
+        AddAction(new ShellAction(["version"], "", "Shows version information", Sync(_ => WriteVersion())));
+        AddAction(new ShellAction(["settings.list"], "[-d]", "Lists all settings with their values; -d also lists the layers that define them", Sync(ListSettings)));
+        AddAction(new ShellAction(["settings.get"], "<key>", "Shows the value of a setting", Sync(GetSetting)));
+        AddAction(new ShellAction(["settings.resolve"], "<key>", "Shows the value of a setting and the layers that define it", Sync(ResolveSetting)));
         var defaultLayerName = settings.GetSettingsLayerStack().DefaultWritableLayer?.LayerName ?? "the default layer";
-        AddAction(new ShellAction(["settings.set"], SettingSetUsage, $"Sets a setting in {defaultLayerName} or the given layer. Type auto (default) reads the value as JSON if possible, otherwise as text; str always as text", arguments => { SetSetting(arguments); return true; }));
+        AddAction(new ShellAction(["settings.set"], SettingSetUsage, $"Sets a setting in {defaultLayerName} or the given layer. Type auto (default) reads the value as JSON if possible, otherwise as text; str always as text", Sync(SetSetting)));
+        AddAction(new ShellAction(["settings.save"], "", "Saves the persistable layers, so their settings are loaded on the next start", async (arguments, cancellationToken) => { await SaveSettingsAsync(arguments, cancellationToken); return true; }));
     }
 
     /// <param name="stoppingToken">Ends the loop, eg. <see cref="Microsoft.Extensions.Hosting.IHostApplicationLifetime.ApplicationStopping"/></param>
@@ -68,7 +69,17 @@ public class InteractiveShell
                 Console.WriteLine($"Unknown action '{parts[0]}'. Type 'help' for the actions.");
                 continue;
             }
-            if (!action.Run(parts.Length > 1 ? parts[1] : ""))
+            bool keepRunning;
+            try
+            {
+                keepRunning = await action.Run(parts.Length > 1 ? parts[1] : "", stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                Console.WriteLine();
+                return;
+            }
+            if (!keepRunning)
                 return;
         }
     }
@@ -84,7 +95,19 @@ public class InteractiveShell
 
     /// <param name="Arguments">How to write the arguments, for the help</param>
     /// <param name="Run">Gets the text after the action name. Returns false to quit the loop</param>
-    private sealed record ShellAction(string[] Names, string Arguments, string Description, Func<string, bool> Run);
+    private sealed record ShellAction(string[] Names, string Arguments, string Description, Func<string, CancellationToken, Task<bool>> Run);
+
+    /// <summary>
+    /// Runs <paramref name="action"/> as an action that keeps the loop running
+    /// </summary>
+    private static Func<string, CancellationToken, Task<bool>> Sync(Action<string> action)
+    {
+        return (arguments, _) =>
+        {
+            action(arguments);
+            return Task.FromResult(true);
+        };
+    }
 
     private void AddAction(ShellAction action)
     {
@@ -247,6 +270,32 @@ public class InteractiveShell
         Console.WriteLine($"  Set {key} = {ToJson(rawValue)} in {targetLayer.LayerName}");
         if (!ReferenceEquals(stack.Resolve(key).Layers[^1].Layer, targetLayer))
             Console.WriteLine($"  Note: a higher layer defines {key} as well and hides this value. See 'settings.resolve {key}'.");
+    }
+
+    private async Task SaveSettingsAsync(string arguments, CancellationToken cancellationToken)
+    {
+        if (arguments.Length > 0)
+        {
+            Console.WriteLine("  Usage: settings.save");
+            return;
+        }
+        var stack = _settings.GetSettingsLayerStack();
+        var layerNames = string.Join(", ", stack.GetPersistableLayers().Select(layer => layer.LayerName));
+        if (layerNames.Length == 0)
+        {
+            Console.WriteLine("  No layer is persistable, nothing was saved");
+            return;
+        }
+        try
+        {
+            await stack.SaveAsync(cancellationToken);
+            Console.WriteLine($"  Saved {layerNames}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The stack still saves the other layers when one fails
+            Console.WriteLine($"  Could not save all of {layerNames}: {exception.Message}");
+        }
     }
 
     /// <summary>

@@ -49,6 +49,10 @@ public sealed class JsonFileSettingsPersistor : ISettingsPersistor
     public async Task SaveAsync(IReadOnlyDictionary<string, JsonNode?> settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        // Without settings nothing is written, so layers that are never set leave no empty files behind
+        if (settings.Count == 0)
+            return;
+
         // Keys are sorted so the file changes as little as possible between saves
         var storedSettings = new JsonObject();
         foreach (var (key, rawValue) in settings.OrderBy(entry => entry.Key, StringComparer.Ordinal))
