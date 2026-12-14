@@ -48,6 +48,24 @@ The module registry and module runner act as the modular driver of any Shebrat-b
 
 Strives to make it easy for a Host to register its own Host modules and extend functionality in a SOP manner.
 
+## AI Usage
+
+Seeing as the practical use of AI coding assistants and coding agents is explicitly asked for in the job market, I started using them more deliberately in selected projects and labeling those projects accordingly. For every project, I define up front a category for how AI is to be used in it:
+
+- **AI-free / handcrafted**
+- **Assisted**
+- **Heavily assisted**
+- **Agent-driven**
+
+This project is in the **assisted** category, with code production split roughly 50/50 between human and AI coding assistants.
+
+- **Contains AI-generated code.** AI-assisted commits are marked with bylines.
+- **Reviewed by humans.** Generated code is reviewed by a human.
+- **Reviewed by AI.** Handwritten code is (sometimes) reviewed by AI assistants.
+- **Human-driven design.** Architecture and design are heavily human-driven, as letting coding agents decide on architecture has proven insufficient and consistently falls short of my expectations.
+- **Hosted on GitHub.** Assisted and AI-generated projects are hosted on GitHub, where I have fewer qualms about them being scraped. Handcrafted projects are hosted on my other repository platforms, including Codeberg.
+- **This is a hobby project.** It is not only an exercise in AI-assisted coding, so bouts of fully handcrafted commits are to be expected. The learning experience (and TBH fun) is as much a goal as the end product.
+
 ## Trivia
 
 ### Pronunciation
