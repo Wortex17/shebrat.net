@@ -22,7 +22,7 @@ public static class LoggingCliUtils
     }
 
     /// <summary>
-    /// Reads the logging options from <paramref name="args"/>. Arguments it does not know are skipped, as they belong to the client.
+    /// Reads the logging options from <paramref name="args"/>. Arguments it does not know are skipped, as they belong to the Host.
     /// </summary>
     /// <param name="defaultValues">Values to fall back to for invalid levels, see <see cref="CreateDefaultValues"/></param>
     /// <param name="errors">One message per invalid option; the option is skipped</param>

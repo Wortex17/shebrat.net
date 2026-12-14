@@ -5,7 +5,7 @@ using Shebrat.Core.Logging;
 using Shebrat.Core.Sessions;
 using Shebrat.Core.Settings;
 
-namespace Shebrat.SampleClient.CLI;
+namespace Shebrat.SampleHost.CLI;
 
 /// <summary>
 /// A simple action loop on the console: reads one action per line until <c>quit</c>, end of input or the host stops, eg. by Ctrl+C.

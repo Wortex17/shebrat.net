@@ -3,12 +3,12 @@ using Shebrat.Core.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Shebrat.SampleClient.CLI;
+using Shebrat.SampleHost.CLI;
 using Shebrat.Core.Sessions;
 using Shebrat.Core.Settings;
 using Shebrat.LP;
 
-const string hostName = "Shebrat.SampleClient.CLI";
+const string hostName = "Shebrat.SampleHost.CLI";
 const string hostProgramName = $"{hostName}.Program";
 
 var buildSettings = new ShebratHostSettings("shebrat-sample",

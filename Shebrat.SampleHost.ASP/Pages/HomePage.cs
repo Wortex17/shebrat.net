@@ -1,4 +1,4 @@
-﻿namespace Shebrat.SampleClient.ASP.Pages;
+﻿namespace Shebrat.SampleHost.ASP.Pages;
 
 public static class HomePage
 {

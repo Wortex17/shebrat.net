@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 using Shebrat.Core.Hosting;
 using Shebrat.Core.Settings;
 
-namespace Shebrat.SampleClient.CLI;
+namespace Shebrat.SampleHost.CLI;
 
 public class HelloWorldModule : IShebratHostModule
 {

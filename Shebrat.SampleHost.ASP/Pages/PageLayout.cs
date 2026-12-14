@@ -3,7 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Shebrat.SampleClient.ASP.Pages;
+namespace Shebrat.SampleHost.ASP.Pages;
 
 /// <summary>
 /// The frame and helpers shared by the sample's HTML pages

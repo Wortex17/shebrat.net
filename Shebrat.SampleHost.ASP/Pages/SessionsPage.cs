@@ -1,8 +1,8 @@
 ﻿using System.Text;
 using Shebrat.Core.Sessions;
-using static Shebrat.SampleClient.ASP.Pages.PageLayout;
+using static Shebrat.SampleHost.ASP.Pages.PageLayout;
 
-namespace Shebrat.SampleClient.ASP.Pages;
+namespace Shebrat.SampleHost.ASP.Pages;
 
 public static class SessionsPage
 {

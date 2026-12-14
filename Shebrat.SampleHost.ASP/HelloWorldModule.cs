@@ -1,7 +1,7 @@
 ﻿using Shebrat.Core.Hosting;
 using Shebrat.Core.Settings;
 
-namespace Shebrat.SampleClient.ASP;
+namespace Shebrat.SampleHost.ASP;
 
 public class HelloWorldModule : IShebratHostModule
 {

@@ -12,7 +12,7 @@ public static class SettingsCliUtils
     /// eg. <c>5</c>, <c>true</c>, <c>null</c>, <c>[1,2]</c> or <c>{"a":1}</c>, otherwise as text.</item>
     /// <item><c>--setting-str:build.id=123</c> or <c>--setting-str:build.id 123</c> always reads the value as text.</item>
     /// </list>
-    /// Arguments it does not know are skipped, as they belong to the client.
+    /// Arguments it does not know are skipped, as they belong to the Host.
     /// </summary>
     /// <remarks>
     /// Shells remove quotes before the program sees them, so use <c>--setting-str:</c> instead of quoting to keep values as text.

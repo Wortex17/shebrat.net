@@ -1,5 +1,5 @@
-﻿using Shebrat.SampleClient.ASP;
-using Shebrat.SampleClient.ASP.Pages;
+﻿using Shebrat.SampleHost.ASP;
+using Shebrat.SampleHost.ASP.Pages;
 using Shebrat.Core.Hosting;
 using Shebrat.Core.Logging;
 using Shebrat.Core.Settings;
