@@ -1,0 +1,149 @@
+name: Release
+
+# Pushing a version tag creates a draft release with the packages attached.
+# Publishing that draft on GitHub pushes the attached packages to nuget.org.
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+
+env:
+  # The tag that was pushed, or the tag of the published release
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  check:
+    name: Check version
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check that the tag matches the version and is on main
+        shell: pwsh
+        run: |
+          . ./tools/Versioning.ps1
+          $expected = Get-VersionTagName (Get-CommittedVersion)
+          if ($env:TAG -cne $expected) {
+              throw "Tag $env:TAG does not match the version in $PropsFileName, which needs the tag $expected."
+          }
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) {
+              throw "The commit tagged as $env:TAG is not on main."
+          }
+
+  test:
+    name: Build and test (${{ matrix.os }})
+    needs: check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Test
+        run: dotnet test --no-build --configuration Release
+
+  draft:
+    name: Create draft release
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Pack
+        run: dotnet pack --configuration Release --output packages
+
+      - name: Write release notes
+        run: |
+          # A normal release covers everything since the last normal one, including its own pre-releases
+          exclude='*-*'
+          if [[ "$TAG" == *-* ]]; then exclude=''; fi
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$exclude" HEAD^ 2>/dev/null || true)
+
+          echo "## Changes${previous:+ since $previous}" > notes.md
+          echo >> notes.md
+          # Escaped, as GitHub would hide eg. <profile> as an unknown HTML tag
+          git log --no-merges --format='- %s (%h)' "${previous:+$previous..}HEAD" | sed 's/[<*_`]/\\&/g' >> notes.md
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A draft is left over if the tag was moved or the run repeated
+          case "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" in
+            true) gh release delete "$TAG" --yes ;;
+            false) echo "::error::$TAG is already released."; exit 1 ;;
+          esac
+
+          options=()
+          if [[ "$TAG" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$TAG" packages/*.nupkg packages/*.snupkg \
+            --draft --verify-tag --title "$TAG" --notes-file notes.md "${options[@]}"
+
+  publish:
+    name: Publish to nuget.org
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Download the packages of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download "$TAG" --dir packages --pattern '*.nupkg' --pattern '*.snupkg'
+
+      - name: Log in to nuget.org
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # Pushes the symbol packages beside them as well
+      - name: Push packages
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: >-
+          dotnet nuget push 'packages/*.nupkg' --skip-duplicate
+          --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
