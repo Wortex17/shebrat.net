@@ -8,6 +8,7 @@
   <PropertyGroup>
     <Authors>Wortex17</Authors>
     <Copyright>Wortex17 aka Patrick Hopf</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/Wortex17/shebrat.net</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Wortex17/shebrat.net</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
