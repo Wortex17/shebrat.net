@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
+    <PackageId>Infrablack.$(MSBuildProjectName)</PackageId>
     <Authors>Wortex17</Authors>
     <Copyright>Wortex17 aka Patrick Hopf</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
