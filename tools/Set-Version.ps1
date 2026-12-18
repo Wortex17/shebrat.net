@@ -6,8 +6,7 @@ Sets the shebrat version, or tags the commit that holds it.
 Without -Tag, writes the version into Directory.Build.props at the repository root, which every project picks up.
 Committing that change is left to you.
 
-With -Tag, creates the annotated tag v<Version> on HEAD. HEAD must already hold that version in its committed
-Directory.Build.props; without -Version, the committed version is tagged.
+With -Tag, tags HEAD with the version it holds, same as Tag-Version.ps1.
 
 Nothing is ever committed or staged.
 
@@ -51,28 +50,7 @@ function Write-VersionToProps([string]$NewVersion) {
 }
 
 if ($Tag) {
-    $committed = Get-CommittedVersion
-    if (-not $committed) {
-        throw "HEAD has no version in $script:PropsFileName. Set one and commit it before tagging."
-    }
-    if (-not $Version) {
-        $Version = $committed
-    }
-    elseif ($Version -ne $committed) {
-        throw "HEAD holds version $committed, not $Version. Commit the version change before tagging."
-    }
-    $working = Get-WorkingVersion
-    if ($working -and $working -ne $committed) {
-        Write-Warning "The working copy holds version $working, but HEAD holds $committed. Tagging HEAD as $committed."
-    }
-
-    $tagName = Get-VersionTagName $Version
-    if (Test-TagExists $tagName) {
-        throw "Tag $tagName already exists."
-    }
-    Invoke-Git tag -a $tagName -m "shebrat $Version" | Out-Null
-    $commit = Invoke-Git rev-parse --short HEAD
-    Write-Host "Tagged $commit as $tagName."
+    & (Join-Path $PSScriptRoot 'Tag-Version.ps1') -Version $Version
     return
 }
 
