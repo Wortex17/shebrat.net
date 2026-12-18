@@ -4,6 +4,12 @@
         <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <IsPackable>true</IsPackable>
+        <Description>The Shebrat launchpad: a common host setup for getting new applications based on Shebrat.Core running.</Description>
+        <PackageTags>shebrat;launchpad;bootstrap;hosting</PackageTags>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <!-- Not every public member or parameter needs a doc comment -->
+        <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
     </PropertyGroup>
 
     <ItemGroup>

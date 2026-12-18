@@ -1,0 +1,33 @@
+﻿<Project>
+
+  <PropertyGroup>
+    <!-- Shared by all packages; written by tools/Set-Version.ps1 -->
+    <Version>0.0.1</Version>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Authors>Wortex17</Authors>
+    <Copyright>Wortex17 aka Patrick Hopf</Copyright>
+    <PackageProjectUrl>https://github.com/Wortex17/shebrat.net</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Wortex17/shebrat.net</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Samples and tests must not end up on a feed, packages need to opt in -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <!-- Lets consumers step into the sources from their debugger -->
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- Keeps local folder paths out of the published binaries -->
+    <ContinuousIntegrationBuild Condition="'$(Configuration)' == 'Release'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>
