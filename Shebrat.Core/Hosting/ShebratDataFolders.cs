@@ -40,6 +40,7 @@ public static class ShebratDataFolders
     {
         // Settings and session state are kept together, as the line between them is blurry, eg. for the size of a window.
         // Roaming would copy only the settings to other machines, without the sessions they belong with.
-        return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        // By default, .NET returns an empty path if the folder does not exist yet, as ~/.local/share on a fresh Linux account.
+        return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
     }
 }

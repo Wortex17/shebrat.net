@@ -97,9 +97,16 @@ public class SettingsPersistenceTests
             CreateHostRuntimeSession(hostName, engineName));
     }
 
+    private static string ExpectedDataPath(Environment.SpecialFolder folder)
+    {
+        if (folder == Environment.SpecialFolder.CommonApplicationData && OperatingSystem.IsLinux())
+            return "/etc";
+        return Environment.GetFolderPath(folder, Environment.SpecialFolderOption.DoNotVerify);
+    }
+
     private static string ExpectedPath(Environment.SpecialFolder folder, params string[] parts)
     {
-        return Path.Combine([Environment.GetFolderPath(folder), "testengine", .. parts, "settings.json"]);
+        return Path.Combine([ExpectedDataPath(folder), "testengine", .. parts, "settings.json"]);
     }
 
     private ServiceProvider BuildServices()
@@ -681,7 +688,7 @@ public class SettingsPersistenceTests
 
         Assert.True(locator.TryGetLayerFilePath(DefaultSettingLayerNames.HostProfile, out var filePath));
 
-        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Assert.Equal(Path.Combine(ExpectedDataPath(Environment.SpecialFolder.LocalApplicationData),
             "sample-engine", "profiles", "default", "hosts", "sample.host", "settings.json"), filePath);
     }
 
