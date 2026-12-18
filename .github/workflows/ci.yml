@@ -47,7 +47,7 @@ jobs:
         run: |
           dotnet tool exec --yes dotnet-reportgenerator-globaltool@5.6.3 -- \
             "-reports:coverage/coverage.cobertura.xml" "-targetdir:coverage/report" "-sourcedirs:." \
-            "-assemblyfilters:+Shebrat.*;-*.Tests" "-reporttypes:Html;MarkdownSummaryGithub"
+            "-assemblyfilters:+Shebrat.*;-*.Tests" "-reporttypes:Html;JsonSummary;MarkdownSummaryGithub"
           cat coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage report
@@ -56,3 +56,27 @@ jobs:
         with:
           name: coverage-report
           path: coverage/report
+
+      - name: Upload coverage report for GitHub Pages
+        if: matrix.os == 'ubuntu-latest' && github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: coverage/report
+
+  # The coverage badge in the README reads its number from the published Summary.json
+  publish-coverage:
+    name: Publish coverage report
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

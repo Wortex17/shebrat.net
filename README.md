@@ -1,5 +1,11 @@
 ﻿# Shebrat
 
+[![Build](https://github.com/Wortex17/shebrat.net/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Wortex17/shebrat.net/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fwortex17.github.io%2Fshebrat.net%2FSummary.json&query=%24.summary.linecoverage&suffix=%25&label=coverage&color=blue)](https://wortex17.github.io/shebrat.net/)
+[![Latest release](https://img.shields.io/github/v/release/Wortex17/shebrat.net)](https://github.com/Wortex17/shebrat.net/releases/latest)
+[![NuGet](https://img.shields.io/nuget/v/Infrablack.Shebrat.Core)](https://www.nuget.org/packages/Infrablack.Shebrat.Core)
+[![License](https://img.shields.io/github/license/Wortex17/shebrat.net)](https://github.com/Wortex17/shebrat.net/blob/main/LICENSE)
+
 Shebrat is a personal bootstrap & launchpad project.
 A collection of libraries and setups used to quickly get new apps off the ground, tuned for experimentation and multi-platform targeting.
 
