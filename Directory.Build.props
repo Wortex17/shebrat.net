@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <!-- Shared by all packages; written by tools/Set-Version.ps1 -->
-    <Version>0.0.1</Version>
+    <Version>0.0.2</Version>
   </PropertyGroup>
 
   <PropertyGroup>
